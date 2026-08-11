@@ -1,0 +1,106 @@
+Palladium Commercial License
+=============================
+
+Copyright (c) 2024 Palladium. All rights reserved.
+
+This file describes the commercial use terms for Palladium software.
+For non-commercial use, the Apache License 2.0 (see LICENSE) applies.
+
+1. DEFINITIONS
+--------------
+
+"Commercial Use" means any use of the Software by a business entity, or
+any use primarily intended for commercial advantage or monetary compensation.
+
+"Business Entity" means any legal entity engaged in commercial activities,
+including but not limited to corporations, partnerships, LLCs, and sole
+proprietorships with annual revenue exceeding $1,000,000 USD.
+
+"Competing Product" means any product, service, or platform that provides
+similar functionality to Palladium, including but not limited to portable
+server managers, self-hosted infrastructure tools, or managed hosting
+platforms built on top of Palladium.
+
+"License Key" means the unique alphanumeric code provided to commercial
+license holders upon purchase.
+
+2. LICENSE GRANT
+----------------
+
+Subject to the terms of this License, Palladium grants you a non-exclusive,
+non-transferable, worldwide license to use, modify, and distribute the
+Software for Commercial Use, provided that:
+
+  a) You hold a valid Commercial License Key;
+  b) You do not use the Software to create a Competing Product;
+  c) You comply with the attribution requirements in Section 4.
+
+3. RESTRICTIONS
+---------------
+
+You may NOT:
+
+  a) Use the Software to create, offer, or operate a Competing Product
+     that offers managed, hosted, or SaaS versions of Palladium's core
+     functionality without a separate Enterprise Agreement;
+
+  b) Redistribute the Software in a manner that competes with Palladium's
+     commercial offerings;
+
+  c) Remove or obscure any proprietary notices, labels, or marks on the
+     Software;
+
+  d) Use the Palladium name, logo, or trademarks to endorse or promote
+     your products without prior written consent.
+
+4. ATTRIBUTION
+--------------
+
+When using the Software in a commercial context, you must include:
+
+  a) A copyright notice: "Copyright (c) 2024 Palladium";
+  b) A reference to the Palladium project (URL or project name);
+  c) A notice that the Software is used under the Palladium Commercial License.
+
+This attribution may be provided in documentation, about pages, or
+credits sections of your product.
+
+5. TERMINATION
+--------------
+
+This License is effective until terminated. Your rights under this License
+will terminate automatically if you fail to comply with any of its terms.
+Upon termination, you must cease all use of the Software and destroy all
+copies in your possession.
+
+6. WARRANTY DISCLAIMER
+----------------------
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+7. GOVERNING LAW
+----------------
+
+This License shall be governed by and construed in accordance with the
+laws of the United States, without regard to conflict of law principles.
+
+8. CONTACT
+----------
+
+For commercial licensing inquiries, enterprise agreements, or questions
+about these terms, contact:
+
+  Email: commercial@palladium.dev
+  Web:   https://palladium.dev/commercial
+
+---
+
+NOTICE: This commercial license applies only to versions of Palladium
+released under dual Apache 2.0 / Commercial licensing. Software released
+under pure Apache 2.0 is subject only to the Apache 2.0 terms.

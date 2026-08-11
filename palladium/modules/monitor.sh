@@ -105,6 +105,11 @@ service_uptime() {
 }
 
 live_monitor() {
+    if ! license_is_feature_available "advanced_monitoring"; then
+        license_prompt_upgrade "advanced_monitoring" "pro"
+        return
+    fi
+
     echo -e "${SILVER}Live monitor (press Ctrl+C to exit)${NC}"
     echo ""
 
@@ -139,6 +144,11 @@ live_monitor() {
 }
 
 set_limits() {
+    if ! license_is_feature_available "advanced_monitoring"; then
+        license_prompt_upgrade "advanced_monitoring" "pro"
+        return
+    fi
+
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ Resource Limits ═══${NC}"
     echo ""

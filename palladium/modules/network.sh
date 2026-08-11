@@ -82,6 +82,11 @@ lan_access() {
 }
 
 reverse_proxy() {
+    if ! license_is_feature_available "advanced_networking"; then
+        license_prompt_upgrade "advanced_networking" "pro"
+        return
+    fi
+
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ Reverse Proxy ═══${NC}"
     echo ""

@@ -41,6 +41,7 @@ log_message() {
 }
 
 source "$MODULES_DIR/core.sh"
+source "$MODULES_DIR/license.sh"
 source "$MODULES_DIR/safety.sh"
 source "$MODULES_DIR/recovery.sh"
 source "$MODULES_DIR/usb.sh"
@@ -143,6 +144,16 @@ case "${1:-}" in
     clone)       shift; clone_menu ;;
     drive)       shift; show_usb_info ;;
     install-to)  shift; install_to_drive "$@" ;;
+    activate)    shift; license_activate ;;
+    license)     license_show ;;
+    deactivate)  license_deactivate ;;
+    upgrade)
+        echo -e "${DIM}Opening https://palladium.dev/pricing ...${NC}"
+        if command -v xdg-open &>/dev/null; then xdg-open "https://palladium.dev/pricing" 2>/dev/null &
+        elif command -v open &>/dev/null; then open "https://palladium.dev/pricing" 2>/dev/null &
+        elif command -v start &>/dev/null; then start "https://palladium.dev/pricing" 2>/dev/null &
+        fi
+        ;;
     install-tools|tools) install_tools ;;
     remote)      shift; remote_menu "$@" ;;
     help)        show_help ;;

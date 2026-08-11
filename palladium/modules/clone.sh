@@ -2,6 +2,11 @@
 # clone.sh - Clone/migrate full setup between drives
 
 clone_menu() {
+    if ! license_is_feature_available "multi_node"; then
+        license_prompt_upgrade "multi_node" "enterprise"
+        return
+    fi
+
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ Clone & Migrate ═══${NC}"
     echo ""

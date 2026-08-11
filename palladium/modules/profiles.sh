@@ -123,6 +123,11 @@ import_profile() {
 }
 
 user_management() {
+    if ! license_is_feature_available "rbac"; then
+        license_prompt_upgrade "rbac" "enterprise"
+        return
+    fi
+
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ User Management ═══${NC}"
     echo ""

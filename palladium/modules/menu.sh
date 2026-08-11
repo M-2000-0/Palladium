@@ -54,24 +54,36 @@ main_menu() {
         echo ""
 
         # Menu items: 2-column column-major grid
+        local _tier=$(license_get_tier)
+        local _ai_icon=""
+        local _net_icon=""
+        local _mon_icon=""
+        local _clone_icon=""
+        local _profile_icon=""
+        [ "$_tier" = "free" ] && _ai_icon=" ${YELLOW}${BOLD}🔒${NC}"
+        [ "$_tier" = "free" ] && _net_icon=" ${YELLOW}${BOLD}🔒${NC}"
+        [ "$_tier" = "free" ] && _mon_icon=" ${YELLOW}${BOLD}🔒${NC}"
+        [ "$_tier" = "free" ] && _clone_icon=" ${YELLOW}${BOLD}🔒${NC}"
+        [ "$_tier" = "free" ] && _profile_icon=" ${YELLOW}${BOLD}🔒${NC}"
         local items=(
             "1:Pre-built stacks"
             "2:Install a service"
             "3:Manage services"
             "4:Marketplace"
-            "5:AI Toolkit"
+            "5:AI Toolkit$_ai_icon"
             "6:Data Dashboard"
             "7:Supabase"
             "8:Security & encryption"
-            "9:Network & access"
-            "10:Monitoring & limits"
+            "9:Network & access$_net_icon"
+            "10:Monitoring & limits$_mon_icon"
             "11:Updates & versions"
             "12:Notifications & alerts"
-            "13:Profiles & users"
+            "13:Profiles & users$_profile_icon"
             "14:Backup & restore"
-            "15:Clone & migrate"
+            "15:Clone & migrate$_clone_icon"
             "16:Drives & install"
             "17:Tutorials"
+            "L:License"
             "0:Exit"
         )
         local total=${#items[@]}
@@ -94,10 +106,11 @@ main_menu() {
         done
 
         echo ""
+        local license_status=$(license_status_bar)
         if $docker_ok; then
-            echo -e "  ${GREEN}Docker: Running${NC}  |  ${SILVER}Services: $running active${NC}$drive_label"
+            echo -e "  ${GREEN}Docker: Running${NC}  |  ${SILVER}Services: $running active${NC}  |  $license_status$drive_label"
         else
-            echo -e "  ${RED}Docker: Not running${NC}  |  ${YELLOW}Install from Settings${NC}$drive_label"
+            echo -e "  ${RED}Docker: Not running${NC}  |  ${YELLOW}Install from Settings${NC}  |  $license_status$drive_label"
         fi
         echo -e "  ${DIM}Type '${SILVER}t${DIM}' tools  '${SILVER}d${DIM}' dashboard${NC}"
         echo ""
@@ -122,6 +135,7 @@ main_menu() {
             17) tutorials_menu ;;
             d|D) server_dashboard ;;
             t|T) install_tools ;;
+            l|L) license_menu ;;
             0|q|Q) echo -e "${GREEN}Goodbye!${NC}"; exit 0 ;;
             *)  echo -e "${RED}Invalid option${NC}"; sleep 1 ;;
         esac

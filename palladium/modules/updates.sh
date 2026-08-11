@@ -7,13 +7,13 @@ else
     CURRENT_VERSION="dev"
 fi
 
-[ -f "$VERSION_FILE" ] && CURRENT_VERSION=$(cat "$VERSION_FILE")
-
 updates_menu() {
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ Updates ═══${NC}"
     echo ""
     echo -e "  Palladium version: ${GREEN}v$CURRENT_VERSION${NC}"
+    local tier=$(license_get_tier 2>/dev/null || echo "free")
+    echo -e "  License tier: ${GREEN}$(echo "$tier" | tr '[:lower:]' '[:upper:]')${NC}"
     echo ""
     echo -e "  ${BOLD}[1]${NC}  ${GREEN}Check for updates${NC}"
     echo -e "  ${BOLD}[2]${NC}  ${GREEN}Update Palladium${NC}"

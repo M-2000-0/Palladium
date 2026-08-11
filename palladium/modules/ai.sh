@@ -2,6 +2,11 @@
 # ai.sh - AI toolkit (Ollama, API connectors, RAG)
 
 ai_menu() {
+    if ! license_is_feature_available "ai_toolkit"; then
+        license_prompt_upgrade "ai_toolkit" "pro"
+        return
+    fi
+
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ AI Toolkit ═══${NC}"
     echo ""
