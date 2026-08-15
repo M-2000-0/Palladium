@@ -40,6 +40,7 @@ palladium install-tools    # installs Git, Docker, Python, Node.js, VS Code
 palladium marketplace      # browse 50+ services
 palladium stack starter    # one-command full stack
 palladium dashboard        # live server overview
+palladium web              # ZPX web dashboard (no Docker required)
 ```
 
 ---
@@ -52,6 +53,7 @@ palladium dashboard        # live server overview
 - **Stacks** — Pre-built bundles: Starter (n8n+DB), Business, Dev, Production
 - **AI Toolkit** — Local LLMs (Ollama), API connectors (OpenAI, Anthropic, Groq), RAG pipelines
 - **Dashboard** — Interactive terminal UI (Claude Code–style) with services, resources, URLs
+- **Web Dashboard** — Pull up `palladium web` for a browser UI written in ZPX (Palladium's own language): browse the marketplace, install/start/stop services, and watch live stats & event log — no Docker required to view
 - **Security** — AES-256 secrets vault, firewall setup, HTTPS certs, password audit
 - **Backup & Clone** — Full service backup/restore, clone to another drive
 - **Monitoring** — CPU/RAM/Disk live monitor, service health, alerting (Telegram/email)
@@ -85,6 +87,7 @@ Palladium is designed to live on a USB stick or portable SSD. Here's why that ma
 |---------|-------------|
 | `palladium` | Launch interactive menu |
 | `palladium dashboard` | Live server dashboard (TUI) |
+| `palladium web` | ZPX-powered web dashboard (services, marketplace, actions) |
 | `palladium install-tools` | Install Git, Docker, Python, Node.js, VS Code |
 | `palladium install <name>` | Install a service |
 | `palladium start <name>` | Start a service |

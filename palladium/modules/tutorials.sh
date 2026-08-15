@@ -199,6 +199,7 @@ tutorial_commands() {
     echo "    palladium ai               AI toolkit"
     echo "    palladium data             Data workspace"
     echo "    palladium dashboard        Data dashboard"
+    echo "    palladium web              ZPX service dashboard (browser)"
     echo "    palladium supabase         Cloud DB"
     echo ""
     echo -e "  ${GREEN}Tools:${NC}"

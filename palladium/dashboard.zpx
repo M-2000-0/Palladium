@@ -1,0 +1,624 @@
+# Palladium — ZPX Web Dashboard
+# Run:  zpx run dashboards/dashboard.zpx [port]
+# Optional env: PALLADIUM_HOME, PALLADIUM_DATA_DIR
+#
+# Built entirely on ZPX builtins:
+#   element()  -> server-rendered HTML
+#   serve()    -> HTTP server + JSON/HTML responses
+#   db_*       -> SQLite event log + cache
+#   run()      -> shell out to docker / platform tools
+#   list_dir/read_file  -> read installed services, marketplace, stacks
+
+let ARGS = sys_args()
+let CLI_PORT = "8090"
+if len(ARGS) > 1:
+  CLI_PORT = str(ARGS[1])
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+let HOME = script_dir()
+if len(HOME) == 0:
+  HOME = "."
+
+# script_dir() points at the dashboard's own folder (palladium/); that's also the app root
+let PALLADIUM_HOME = env_get("PALLADIUM_HOME") if env_has("PALLADIUM_HOME") else HOME
+let DATA_DIR = env_get("PALLADIUM_DATA_DIR") if env_has("PALLADIUM_DATA_DIR") else (PALLADIUM_HOME + "/data")
+let INSTALLED_DIR = DATA_DIR + "/installed"
+let MARKETPLACE_DIR = PALLADIUM_HOME + "/marketplace"
+let SERVICES_DIR = PALLADIUM_HOME + "/services"
+let STACKS_DIR = PALLADIUM_HOME + "/stacks"
+let VERSION_FILE = PALLADIUM_HOME + "/../VERSION"
+let PLATFORM = platform()
+
+let IS_WIN = contains(lower(PLATFORM), "win")
+let IS_MAC = contains(lower(PLATFORM), "darwin")
+let OS_NAME = "Windows" if IS_WIN else ("macOS" if IS_MAC else "Linux")
+
+# ---------------------------------------------------------------------------
+# Safe shell helper: never raises FileNotFoundError
+#   Windows: run via cmd.exe /c  (cmd always exists)
+#   Unix:    run via sh -c
+# ---------------------------------------------------------------------------
+fn shell(cmd_str):
+  if IS_WIN:
+    ret run("cmd", ["/c", cmd_str])
+  ret run("sh", ["-c", cmd_str])
+
+fn shell_out(cmd_str):
+  ret strip(shell(cmd_str))
+
+fn probe(cmd_str):
+  ret strip(shell(cmd_str))
+
+# ---------------------------------------------------------------------------
+# Docker detection (same strategy as setup.sh find_docker_cli)
+# ---------------------------------------------------------------------------
+fn docker_on_path():
+  let out = probe("where docker" if IS_WIN else "command -v docker")
+  ret len(out) > 0 and not contains(lower(out), "could not find")
+
+fn docker_from_common_paths():
+  let candidates = []
+  if IS_WIN:
+    candidates = [
+      "C:/Program Files/Docker/Docker/resources/bin/docker.exe",
+      "C:/Program Files/Docker/Docker/docker.exe",
+      "C:/ProgramData/DockerDesktop/version-bin/docker.exe",
+    ]
+  else:
+    candidates = [
+      "/usr/local/bin/docker",
+      "/usr/bin/docker",
+      "/opt/homebrew/bin/docker",
+      "/opt/local/bin/docker",
+    ]
+  for p in candidates:
+    if file_exists(p):
+      ret p
+  ret ""
+
+let DOCKER_CMD = ""
+if docker_on_path():
+  DOCKER_CMD = "docker"
+else:
+  DOCKER_CMD = docker_from_common_paths()
+
+let DOCKER_OK = len(DOCKER_CMD) > 0
+
+fn docker_available():
+  ret DOCKER_OK
+
+# Return running container names as list
+fn running_containers():
+  if not DOCKER_OK:
+    ret []
+  let out = shell(DOCKER_CMD + " ps --format '{{.Names}}' 2>/dev/null")
+  if len(strip(out)) == 0:
+    ret []
+  ret split(strip(out), "\n")
+
+fn has_name(names, name):
+  for n in names:
+    if strip(n) == name:
+      ret true
+  ret false
+
+# ---------------------------------------------------------------------------
+# Installed services
+# ---------------------------------------------------------------------------
+fn list_installed():
+  if not file_exists(INSTALLED_DIR):
+    ret []
+  ret list_dir(INSTALLED_DIR)
+
+fn read_field(path, key):
+  if not file_exists(path):
+    ret ""
+  let text = read_file(path)
+  let lines = split(text, "\n")
+  for line in lines:
+    let parts = split(strip(line), "=")
+    if len(parts) >= 2 and strip(parts[0]) == key:
+      ret strip(join("=", slice(parts, 1)))
+  ret ""
+
+fn sysinfo_for(name):
+  let sdir = INSTALLED_DIR + "/" + name
+  let meta = read_field(sdir + "/.meta", "service")
+  let port = read_field(sdir + "/.meta", "port")
+  if len(port) == 0:
+    if file_exists(sdir + "/.port"):
+      port = strip(read_file(sdir + "/.port"))
+  let running = running_containers()
+  let is_running = has_name(running, name)
+  let url = ""
+  if len(port) > 0:
+    url = "http://localhost:" + port
+  ret {
+    name: name,
+    service: meta,
+    port: port,
+    url: url,
+    running: is_running,
+  }
+
+fn services_json():
+  let out = []
+  let names = list_installed()
+  for n in names:
+    out.append(sysinfo_for(n))
+  ret out
+
+# ---------------------------------------------------------------------------
+# Marketplace tools (.tool files)
+# ---------------------------------------------------------------------------
+fn list_tools():
+  if not file_exists(MARKETPLACE_DIR):
+    ret []
+  let files = list_dir(MARKETPLACE_DIR)
+  let out = []
+  for f in files:
+    if __builtin_endswith(f, ".tool"):
+      out.append(f)
+  ret out
+
+fn tool_field(file, key):
+  let path = MARKETPLACE_DIR + "/" + file
+  if not file_exists(path):
+    ret ""
+  let text = read_file(path)
+  let lines = split(text, "\n")
+  for line in lines:
+    let parts = split(strip(line), ":")
+    if len(parts) >= 1 and strip(parts[0]) == key:
+      if len(parts) >= 2:
+        ret strip(join(":", slice(parts, 1)))
+      ret ""
+  ret ""
+
+fn tool_json(file):
+  let name = strip(file[0:len(file) - 5])
+  let t = {
+    file: name,
+    name: tool_field(file, "name"),
+    desc: tool_field(file, "desc"),
+    category: tool_field(file, "category"),
+    image: tool_field(file, "image"),
+    port: tool_field(file, "port"),
+    installed: file_exists(INSTALLED_DIR + "/" + name),
+    running: has_name(running_containers(), name),
+  }
+  ret t
+
+fn tools_json():
+  let out = []
+  let files = list_tools()
+  for f in files:
+    out.append(tool_json(f))
+  ret out
+
+# ---------------------------------------------------------------------------
+# Stacks
+# ---------------------------------------------------------------------------
+fn list_stacks():
+  if not file_exists(STACKS_DIR):
+    ret []
+  let files = list_dir(STACKS_DIR)
+  let out = []
+  for f in files:
+    if __builtin_endswith(f, ".stack"):
+      out.append(strip(f))
+  ret out
+
+# ---------------------------------------------------------------------------
+# Resources (platform specific, always safe)
+# ---------------------------------------------------------------------------
+fn ps_run(ps_expr):
+  let args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_expr]
+  ret strip(run("powershell", args))
+
+fn win_resources():
+  let cpu = ps_run("(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average")
+  let mem_total = ps_run("(Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize")
+  let mem_free = ps_run("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
+  let disk_used = ps_run("(Get-PSDrive -Name C).Used")
+  let disk_free = ps_run("(Get-PSDrive -Name C).Free")
+  ret {
+    cpu: cpu,
+    mem_total_kb: mem_total,
+    mem_free_kb: mem_free,
+    disk_used: disk_used,
+    disk_free: disk_free,
+  }
+
+fn unix_resources():
+  let meminfo = ""
+  if file_exists("/proc/meminfo"):
+    meminfo = read_file("/proc/meminfo")
+  let load = strip(shell_out("cat /proc/loadavg 2>/dev/null"))
+  let loadparts = split(load, " ")
+  let cpu = ""
+  if len(loadparts) >= 1:
+    cpu = loadparts[0]
+  let mem_total = "0"
+  let mem_free = "0"
+  let lines = split(meminfo, "\n")
+  for line in lines:
+    let parts = split(strip(line), ":")
+    if len(parts) >= 2:
+      let key = strip(parts[0])
+      let val = strip(parts[1])
+      if len(val) > 0 and contains(val, " "):
+        let memval = strip(split(val, " ")[0])
+        if key == "MemTotal":
+          mem_total = memval
+        if key == "MemAvailable":
+          mem_free = memval
+  let df = shell_out("df -B1 / 2>/dev/null")
+  let disk_used = ""
+  let disk_free = ""
+  let dlines = split(df, "\n")
+  if len(dlines) >= 2:
+    let cols = split(dlines[1])
+    if len(cols) >= 4:
+      disk_used = cols[2]
+      disk_free = cols[3]
+  ret {
+    cpu: cpu,
+    mem_total_kb: mem_total,
+    mem_free_kb: mem_free,
+    disk_used: disk_used,
+    disk_free: disk_free,
+  }
+
+fn resources_json():
+  if IS_WIN:
+    ret win_resources()
+  ret unix_resources()
+
+fn fmt_mb(kb_str):
+  let kb = int(kb_str) if len(kb_str) > 0 else 0
+  let mb = int(kb / 1024)
+  ret str(mb)
+
+# ---------------------------------------------------------------------------
+# Event log (SQLite)
+# ---------------------------------------------------------------------------
+let DB_PATH = DATA_DIR + "/dashboard.db"
+fn init_db():
+  if not file_exists(DATA_DIR):
+    mkdir(DATA_DIR)
+  db_open("dash", DB_PATH)
+  db_exec("dash", "CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, service TEXT, action TEXT, result TEXT)")
+
+fn log_event(service, action, result):
+  let r = "ok"
+  try:
+    r = str(db_exec("dash", "INSERT INTO events (ts, service, action, result) VALUES (?, ?, ?, ?)", [now(), service, action, result]))
+  catch err:
+    let _ignored = err
+  ret r
+
+fn events_json(limit):
+  let rows = []
+  try:
+    rows = db_query("dash", "SELECT ts, service, action, result FROM events ORDER BY id DESC LIMIT ?", [str(limit)])
+  catch err:
+    let _ignored = err
+  ret rows
+
+# ---------------------------------------------------------------------------
+# Service actions (docker compose, safe)
+# ---------------------------------------------------------------------------
+fn compose_dir(name):
+  ret INSTALLED_DIR + "/" + name
+
+fn run_compose(name, args_str):
+  if not DOCKER_OK:
+    ret {"ok": false, "error": "docker not available"}
+  let d = compose_dir(name)
+  if not file_exists(d + "/docker-compose.yml"):
+    ret {"ok": false, "error": "no compose file for " + name}
+  let cmd = DOCKER_CMD + " compose -f " + d + "/docker-compose.yml " + args_str + " 2>&1"
+  let out = shell(cmd)
+  ret {"ok": true, "output": strip(out)}
+
+fn action_start(name):
+  let r = run_compose(name, "up -d")
+  log_event(name, "start", "ok" if r["ok"] else r.get("error", ""))
+  ret r
+
+fn action_stop(name):
+  let r = run_compose(name, "down")
+  log_event(name, "stop", "ok" if r["ok"] else r.get("error", ""))
+  ret r
+
+fn action_restart(name):
+  let r = run_compose(name, "restart")
+  log_event(name, "restart", "ok" if r["ok"] else r.get("error", ""))
+  ret r
+
+fn action_logs(name, tail):
+  let d = compose_dir(name)
+  if not DOCKER_OK:
+    ret {"ok": false, "error": "docker not available"}
+  let cmd = DOCKER_CMD + " compose -f " + d + "/docker-compose.yml logs --tail=" + tail + " 2>&1"
+  ret {"ok": true, "output": strip(shell(cmd))}
+
+fn ensure_tool_file(name):
+  if file_exists(MARKETPLACE_DIR + "/" + name + ".tool"):
+    ret name + ".tool"
+  if file_exists(MARKETPLACE_DIR + "/" + name):
+    ret name
+  ret ""
+
+# Install a marketplace tool
+fn install_tool(name):
+  let fname = ensure_tool_file(name)
+  if len(fname) == 0:
+    ret {"ok": false, "error": "unknown tool " + name}
+  let image = tool_field(fname, "image")
+  let port = tool_field(fname, "port")
+  let desc = tool_field(fname, "desc")
+  if len(image) == 0:
+    ret {"ok": false, "error": "no image in " + fname}
+  let d = INSTALLED_DIR + "/" + name
+  if not file_exists(d):
+    mkdir(d)
+  if not file_exists(d + "/data"):
+    mkdir(d + "/data")
+  let yml = "services:\n  " + name + ":\n"
+  yml = yml + "    image: " + image + "\n"
+  yml = yml + "    container_name: " + name + "\n"
+  yml = yml + "    restart: unless-stopped\n"
+  if len(port) > 0:
+    yml = yml + "    ports:\n"
+    yml = yml + "      - \"" + port + ":" + port + "\"\n"
+  yml = yml + "    volumes:\n      - ./data:/data\n"
+  write_file(d + "/docker-compose.yml", yml)
+  write_file(d + "/.meta", "service=marketplace\ninstance=" + name + "\nimage=" + image + "\nport=" + port + "\ndesc=" + desc + "\ninstalled=" + now())
+  if len(port) > 0:
+    write_file(d + "/.port", port)
+  let r = {"ok": true, "image": image, "port": port}
+  log_event(name, "install", "image " + image)
+  ret r
+
+# Install a service from a services/*.yml template (best-effort compose gen)
+fn install_template(name):
+  let template = SERVICES_DIR + "/" + name + ".yml"
+  if not file_exists(template):
+    ret {"ok": false, "error": "no template for " + name}
+  let d = INSTALLED_DIR + "/" + name
+  if not file_exists(d):
+    mkdir(d)
+  if not file_exists(d + "/data"):
+    mkdir(d + "/data")
+  let text = read_file(template)
+  write_file(d + "/docker-compose.yml", text)
+  write_file(d + "/.meta", "service=template\ninstance=" + name + "\ninstalled=" + now())
+  let port = "8080"
+  if contains(text, "${PORT}"):
+    let lines = split(text, "\n")
+    for line in lines:
+      let pl = strip(line)
+      if contains(pl, ":") and contains(lower(pl), "${PORT}"):
+        let segs = split(pl, ":")
+        if len(segs) >= 2:
+          port = strip(segs[1])
+  write_file(d + "/.port", port)
+  ret {"ok": true, "port": port}
+
+# ---------------------------------------------------------------------------
+# Views (server-rendered with element())
+# ---------------------------------------------------------------------------
+let THEME_CSS = read_file(HOME + "/dashboard.css")
+let JS = read_file(HOME + "/dashboard.js")
+
+# ---- layout helpers -----------------------------------------------------
+fn svc_card(s):
+  let dotcls = "na"
+  let dotlabel = ""
+  if s["running"]:
+    dotcls = "on"
+    dotlabel = "Running"
+  else:
+    dotcls = "off"
+    dotlabel = "Stopped"
+  if not DOCKER_OK:
+    dotcls = "na"
+    dotlabel = "No Docker"
+  let id_safe = replace(s["name"], ".", "_")
+  let children = [
+    element("h3", {}, [
+      element("span", {class: "dot " + dotcls}, ""),
+      s["name"],
+    ]),
+    element("div", {class: "meta"}, [
+      element("span", {}, (s["service"] if len(s["service"]) > 0 else "service")),
+      element("br", {}, ""),
+      element("span", {}, element("b", {}, "Status: ") + dotlabel + "  "),
+      element("span", {}, element("b", {}, "Port: ") + (s["port"] if len(s["port"]) > 0 else "n/a")),
+    ]),
+  ]
+  if len(s["url"]) > 0:
+    children.append(element("div", {class: "meta"}, [element("a", {class: "url", href: s["url"], target: "_blank", rel: "noopener"}, "Open " + s["url"])]))
+  let btns = []
+  if DOCKER_OK:
+    if s["running"]:
+      btns.append(element("button", {class: "danger", onclick: "palladium.post('/api/services/" + id_safe + "/stop')"}, "Stop"))
+    else:
+      btns.append(element("button", {class: "primary", onclick: "palladium.post('/api/services/" + id_safe + "/start')"}, "Start"))
+    btns.append(element("button", {onclick: "palladium.post('/api/services/" + id_safe + "/restart')"}, "Restart"))
+  children.append(element("div", {class: "row"}, btns))
+  ret element("div", {class: "card"}, children)
+
+fn tool_card(t):
+  let dotcls = "na"
+  let dotlabel = "Not installed"
+  if t["running"]:
+    dotcls = "on"
+    dotlabel = "Running"
+  el if t["installed"]:
+    dotcls = "off"
+    dotlabel = "Installed - Stopped"
+  let id_safe = replace(t["file"], ".", "_")
+  let btns = []
+  if t["installed"]:
+    if t["running"]:
+      btns.append(element("button", {class: "danger", onclick: "palladium.post('/api/services/" + id_safe + "/stop')"}, "Stop"))
+    else:
+      btns.append(element("button", {class: "primary", onclick: "palladium.post('/api/services/" + id_safe + "/start')"}, "Start"))
+  else:
+    btns.append(element("button", {class: "primary", onclick: "palladium.post('/api/tools/" + id_safe + "/install')"}, "Install"))
+  let meta = [
+    element("div", {}, element("b", {}, (t["category"] if len(t["category"]) > 0 else "uncategorized"))),
+    element("div", {}, (t["image"] if len(t["image"]) > 0 else "")),
+  ]
+  if len(t["port"]) > 0:
+    meta.append(element("div", {}, "Port " + t["port"]))
+  ret element("div", {class: "card"}, [
+    element("h3", {}, [element("span", {class: "dot " + dotcls}, ""), (t["name"] if len(t["name"]) > 0 else t["file"])]),
+    element("div", {class: "meta"}, [
+      (t["desc"] if len(t["desc"]) > 0 else "No description"),
+      element("div", {class: "meta mono"}, meta),
+    ]),
+    element("div", {class: "row"}, btns),
+  ])
+
+fn event_row(e):
+  ret element("div", {class: "meta"}, [
+    e["ts"], "  ",
+    element("b", {}, e["service"]), " ", e["action"], " -> ", e["result"],
+  ])
+
+fn render_page():
+  let services = services_json()
+  let tools = tools_json()
+  let events = events_json(30)
+  let resources = resources_json()
+
+  let running_count = 0
+  for s in services:
+    if s["running"]:
+      running_count = running_count + 1
+
+  let svc_cards = []
+  for s in services:
+    svc_cards.append(svc_card(s))
+  let tool_cards = []
+  for t in tools:
+    tool_cards.append(tool_card(t))
+  let event_rows = []
+  for e in events:
+    event_rows.append(event_row(e))
+
+  let docker_pill = "ok" if DOCKER_OK else "bad"
+  let docker_label = "Docker ready" if DOCKER_OK else "No Docker"
+  let version = ""
+  if file_exists(VERSION_FILE):
+    version = strip(read_file(VERSION_FILE))
+
+  let banner_children = []
+  if not DOCKER_OK:
+    banner_children = [element("div", {class: "banner"}, [
+      element("b", {}, "Docker not detected."),
+      " Services can be browsed but container actions need a running Docker engine and the ",
+      element("code", {}, "palladium"),
+      " CLI. If Docker is installed on a custom path, start Palladium from that environment.",
+    ])]
+
+  let stacks = list_stacks()
+
+  let body_children = [
+    element("header", {}, [
+      element("div", {class: "logo"}, "P"),
+      element("div", {}, [
+        element("h1", {}, ["Palladium", element("span", {}, " Web")]),
+        element("div", {class: "tag"}, "Portable Server Manager  |  " + OS_NAME + "  |  ZPX Dashboard"),
+      ]),
+      element("span", {id: "dockerPill", class: "pill " + docker_pill}, docker_label),
+      element("div", {class: "spacer"}, ""),
+      element("div", {class: "actions"}, [
+        element("a", {href: "/api/events", target: "_blank"}, "Event log JSON"),
+        element("a", {href: "/api/status", target: "_blank"}, "Status JSON"),
+      ]),
+    ]),
+    element("div", {class: "stats"}, [
+      element("div", {class: "stat"}, [element("div", {class: "k"}, "Services"), element("div", {class: "v"}, [element("span", {id: "svcCount"}, str(len(services))), element("small", {}, " installed")])]),
+      element("div", {class: "stat"}, [element("div", {class: "k"}, "Running"), element("div", {class: "v"}, element("span", {id: "runCount"}, str(running_count)))]),
+      element("div", {class: "stat"}, [element("div", {class: "k"}, "CPU"), element("div", {class: "v"}, [element("span", {id: "cpu"}, (resources["cpu"] if len(resources["cpu"]) > 0 else "-")), element("small", {}, " %/load")])]),
+      element("div", {class: "stat"}, [element("div", {class: "k"}, "RAM"), element("div", {class: "v"}, [fmt_mb(resources["mem_total_kb"]), element("small", {}, " MB total")])]),
+      element("div", {class: "stat"}, [element("div", {class: "k"}, "Stacks"), element("div", {class: "v"}, str(len(stacks)))]),
+    ]),
+  ]
+  for b in banner_children:
+    body_children.append(b)
+  body_children.append(element("div", {class: "section"}, [
+    element("h2", {}, ["Installed Services", element("em", {}, " (" + str(len(services)) + ")")]),
+    element("div", {class: "grid"}, svc_cards if len(svc_cards) > 0 else [element("div", {class: "card meta"}, "Nothing installed yet. Try the marketplace below.")]),
+  ]))
+  body_children.append(element("div", {class: "section"}, [
+    element("h2", {}, ["Marketplace", element("em", {}, " (" + str(len(tools)) + ")")]),
+    element("div", {class: "grid"}, tool_cards if len(tool_cards) > 0 else [element("div", {class: "card meta"}, "No tools in the marketplace.")]),
+  ]))
+  body_children.append(element("div", {class: "section"}, [
+    element("h2", {}, "Recent Activity"),
+    element("div", {class: "card"}, event_rows if len(event_rows) > 0 else [element("div", {class: "meta"}, "No activity yet.")]),
+  ]))
+  body_children.append(element("footer", {}, [
+    "Palladium " + version + "  |  Home: " + PALLADIUM_HOME,
+    element("br", {}, ""),
+    "Served by ZPX (" + CLI_PORT + ")  |  data: " + DB_PATH,
+  ]))
+
+  ret element("html", {}, [
+    element("head", {}, [
+      element("meta", {charset: "utf-8"}, ""),
+      element("meta", {name: "viewport", content: "width=device-width, initial-scale=1"}, ""),
+      element("title", {}, "Palladium Web Dashboard"),
+      element("style", {}, THEME_CSS),
+    ]),
+    element("body", {}, [
+      element("div", {class: "wrap"}, body_children),
+      element("script", {}, JS),
+    ]),
+  ])
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+let routes = {
+  "/": req => render_page(),
+  "/api/status": req => {
+    status: "ok",
+    version: strip(read_file(VERSION_FILE) if file_exists(VERSION_FILE) else ""),
+    platform: PLATFORM,
+    os: OS_NAME,
+    home: PALLADIUM_HOME,
+    docker: DOCKER_OK,
+    docker_cmd: DOCKER_CMD,
+    services: services_json(),
+    tools: tools_json(),
+    resources: resources_json(),
+  },
+  "/api/services": req => services_json(),
+  "/api/tools": req => tools_json(),
+  "/api/events": req => events_json(50),
+  "/api/resources": req => resources_json(),
+  "POST /api/services/<name>/start": req => action_start(req["params"]["name"]),
+  "POST /api/services/<name>/stop": req => action_stop(req["params"]["name"]),
+  "POST /api/services/<name>/restart": req => action_restart(req["params"]["name"]),
+  "POST /api/tools/<name>/install": req => install_tool(req["params"]["name"]),
+  "POST /api/templates/<name>/install": req => install_template(req["params"]["name"]),
+}
+
+# Initialize DB, then serve
+init_db()
+
+print("  Palladium ZPX dashboard:  http://localhost:" + CLI_PORT)
+print("  Home: " + PALLADIUM_HOME)
+print("  Docker: " + ("yes (" + DOCKER_CMD + ")" if DOCKER_OK else "no"))
+print("  Press Ctrl+C to stop")
+
+serve(int(CLI_PORT), routes)

@@ -112,7 +112,7 @@ main_menu() {
         else
             echo -e "  ${RED}Docker: Not running${NC}  |  ${YELLOW}Install from Settings${NC}  |  $license_status$drive_label"
         fi
-        echo -e "  ${DIM}Type '${SILVER}t${DIM}' tools  '${SILVER}d${DIM}' dashboard${NC}"
+        echo -e "  ${DIM}Type '${SILVER}t${DIM}' tools  '${SILVER}d${DIM}' dashboard  '${SILVER}w${DIM}' web${NC}"
         echo ""
         read -p "  Select option: " choice
         case $choice in
@@ -134,6 +134,7 @@ main_menu() {
             16) tools_menu ;;
             17) tutorials_menu ;;
             d|D) server_dashboard ;;
+            w|W) web_launch ;;
             t|T) install_tools ;;
             l|L) license_menu ;;
             0|q|Q) echo -e "${GREEN}Goodbye!${NC}"; exit 0 ;;
@@ -648,5 +649,6 @@ show_help() {
     echo "  palladium setup-autorun    Enable plug-and-play on USB"
     echo "  palladium install-tools    Install Git, Docker, Python, Node.js, curl & more"
     echo "  palladium dashboard        Live server dashboard (Claude Code-style TUI)"
+    echo "  palladium web              ZPX service dashboard (browser)"
     echo ""
 }

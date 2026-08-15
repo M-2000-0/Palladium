@@ -70,6 +70,7 @@ source "$MODULES_DIR/dashboard-tui.sh"
 source "$MODULES_DIR/menu.sh"
 source "$MODULES_DIR/remote.sh"
 source "$MODULES_DIR/api.sh"
+source "$MODULES_DIR/web.sh"
 
 # Load plugins after all core modules
 PLUGINS_DIR="$PALLADIUM_HOME/plugins"
@@ -132,6 +133,8 @@ case "${1:-}" in
     marketplace) shift; marketplace_browse ;;
     supabase)    shift; supabase_menu ;;
     dashboard)   shift; dashboard_launch ;;
+    web)         shift; web_launch "$@" ;;
+    server)      shift; server_dashboard ;;
     ai)          shift; ai_menu ;;
     data)        shift; data_menu ;;
     security)    shift; security_menu ;;
