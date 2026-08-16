@@ -1,0 +1,14 @@
+# Force LF for scripts and configs - the test suite and bash require LF
+*.sh    text eol=lf
+*.py    text eol=lf
+*.tool  text eol=lf
+*.stack text eol=lf
+*.command text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.ps1   text eol=crlf
+
+# Binary
+*.png   binary
+*.jpg   binary
+*.ico   binary

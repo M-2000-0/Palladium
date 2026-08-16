@@ -1,6 +1,47 @@
 #!/bin/bash
 # clone.sh - Clone/migrate full setup between drives
 
+# Runtime/transient data that should never be cloned between drives
+CLONE_EXCLUDES=(
+    "data/backups"
+    "data/monitor"
+    "data/api.pid"
+    "data/api.log"
+    "data/api_server.py"
+    "data/nodes.conf"
+    "data/agent_install.sh"
+    "data/.runtime-state"
+    "data/caddy"
+    "*.log"
+    ".git"
+)
+
+# Pre-flight: verify the target exists, is writable, and has enough space
+clone_preflight() {
+    local target="$1"
+    [ -z "$target" ] && { echo -e "${RED}Target path required.${NC}"; return 1; }
+    [ -d "$target" ] || { echo -e "${RED}Target not found: $target${NC}"; return 1; }
+    [ -w "$target" ] || { echo -e "${RED}Target not writable: $target${NC}"; return 1; }
+
+    local source_mb=$(du -sm "$PALLADIUM_HOME" 2>/dev/null | awk '{print $1}')
+    local target_free_mb=$(df -m "$target" 2>/dev/null | awk 'NR==2 {print $4}')
+    [ -z "$source_mb" ] && source_mb=0
+    [ -z "$target_free_mb" ] && target_free_mb=0
+
+    echo ""
+    echo -e "  Source size: ${BOLD}${source_mb}MB${NC}"
+    echo -e "  Target free: ${BOLD}${target_free_mb}MB${NC}"
+    echo ""
+
+    if [ "$target_free_mb" -lt "$source_mb" ]; then
+        echo -e "  ${RED}Not enough space on target.${NC}"
+        echo -e "  ${DIM}Needed: ${source_mb}MB | Available: ${target_free_mb}MB${NC}"
+        return 1
+    fi
+    echo -e "  ${GREEN}✓ Space check passed${NC}"
+    return 0
+}
+
 clone_menu() {
     if ! license_is_feature_available "multi_node"; then
         license_prompt_upgrade "multi_node" "enterprise"
@@ -55,14 +96,25 @@ clone_to() {
     echo -e "  Target free: ${BOLD}${target_free}MB${NC}"
     echo ""
 
+    if ! clone_preflight "$target"; then
+        echo -e "${RED}  Pre-flight check failed. Clone aborted.${NC}"
+        press_enter; return
+    fi
+
     if ! confirm "  Clone Palladium to $target?"; then return; fi
 
     echo ""
     echo -e "${YELLOW}Cloning...${NC}"
 
-    # Copy everything
-    rsync -av --progress "$PALLADIUM_HOME/" "$target/palladium/" 2>/dev/null || \
-    cp -rv "$PALLADIUM_HOME" "$target/palladium" 2>/dev/null
+    # Copy everything except transient/runtime data
+    if command -v rsync &>/dev/null; then
+        local excl=()
+        for e in "${CLONE_EXCLUDES[@]}"; do excl+=(--exclude="$e"); done
+        rsync -a --progress "${excl[@]}" "$PALLADIUM_HOME/" "$target/palladium/" 2>/dev/null || \
+        rsync -a --progress "$PALLADIUM_HOME/" "$target/palladium/" 2>/dev/null
+    else
+        cp -rv "$PALLADIUM_HOME" "$target/palladium" 2>/dev/null
+    fi
 
     chmod +x "$target/palladium/palladium"
     chmod +x "$target/palladium/install.sh"
@@ -71,6 +123,7 @@ clone_to() {
     echo -e "${GREEN}  ═══════════════════════════════════${NC}"
     echo -e "${GREEN}  Clone complete!${NC}"
     echo -e "${GREEN}  Target: $target/palladium${NC}"
+    echo -e "  ${DIM}Excluded runtime data: backups, monitor logs, api state${NC}"
     echo -e "${GREEN}  ═══════════════════════════════════${NC}"
     press_enter
 }
@@ -124,7 +177,9 @@ full_backup() {
     done
 
     cd "$PALLADIUM_HOME/.."
-    tar czf "$backup_file" palladium/ 2>/dev/null
+    local excl=()
+    for e in "${CLONE_EXCLUDES[@]}"; do excl+=(--exclude="$e"); done
+    tar czf "$backup_file" "${excl[@]}" palladium/ 2>/dev/null
 
     # Restart services
     for svc_dir in "$INSTALLED_DIR"/*/; do
@@ -213,18 +268,22 @@ clone_to_drive() {
         return
     fi
 
-    local target_free=$(df -m "$target" 2>/dev/null | awk 'NR==2 {print $4}')
-    local source_size=$(du -sh "$PALLADIUM_HOME" 2>/dev/null | cut -f1)
-    echo ""
-    echo -e "  Source size: ${BOLD}$source_size${NC}"
-    echo -e "  Target free: ${BOLD}${target_free}MB${NC}"
-    echo ""
+    if ! clone_preflight "$target"; then
+        echo -e "${RED}  Pre-flight check failed. Clone aborted.${NC}"
+        press_enter
+        return
+    fi
 
     if ! confirm "  Clone to $target?"; then return; fi
 
     echo -e "${YELLOW}Cloning Palladium to $target...${NC}"
-    rsync -av --progress "$PALLADIUM_HOME/" "$target/palladium/" 2>/dev/null || \
-    cp -ra "$PALLADIUM_HOME" "$target/palladium" 2>/dev/null
+    if command -v rsync &>/dev/null; then
+        local excl=()
+        for e in "${CLONE_EXCLUDES[@]}"; do excl+=(--exclude="$e"); done
+        rsync -a --progress "${excl[@]}" "$PALLADIUM_HOME/" "$target/palladium/" 2>/dev/null
+    else
+        cp -ra "$PALLADIUM_HOME" "$target/palladium" 2>/dev/null
+    fi
 
     echo -e "${GREEN}Clone complete.${NC}"
     press_enter

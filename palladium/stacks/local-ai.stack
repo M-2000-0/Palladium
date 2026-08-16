@@ -1,0 +1,4 @@
+# desc: Local AI: Ollama for models + Open WebUI chat interface
+# services: Ollama, Open WebUI
+ollama|11434
+open-webui|3000

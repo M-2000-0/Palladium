@@ -1,4 +1,76 @@
 #!/bin/bash
+# Non-interactive install of a marketplace tool as a stack member
+stack_install_tool() {
+    local name="$1" image="$2" port="$3" vars="${4:-}"
+    [ -z "$image" ] && return 1
+    local target="$INSTALLED_DIR/$name"
+    mkdir -p "$target/data"
+
+    cat > "$target/docker-compose.yml" << COMPOSE
+services:
+  $name:
+    image: $image
+    container_name: $name
+    restart: unless-stopped
+    ports:
+      - "$port:$port"
+COMPOSE
+
+    if [ -n "$vars" ]; then
+        echo "    environment:" >> "$target/docker-compose.yml"
+        IFS=',' read -ra ENV_ARRAY <<< "$vars"
+        for e in "${ENV_ARRAY[@]}"; do
+            local k="${e%%=*}"
+            local v="${e#*=}"
+            echo "      - $k=$v" >> "$target/docker-compose.yml"
+        done
+    fi
+
+    echo "$port" > "$target/.port"
+    cat > "$target/.meta" << EOF
+service=marketplace
+instance=$name
+image=$image
+port=$port
+installed=$(date -Iseconds)
+EOF
+
+    pull_image_with_fallback "$image" "" "$target/docker-compose.yml" || { echo -e "${RED}    Failed to pull $image${NC}"; return 1; }
+    cd "$target"
+    if ! run_with_retry "docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null" 2 3; then
+        return 1
+    fi
+    health_check "$name" "http://localhost:$port" 10
+}
+
+# Guided "starter" flow - friendly first-run experience for the starter stack
+starter_guided() {
+    clear 2>/dev/null || true
+    echo -e "${SILVER}${BOLD}  ═══ Palladium Starter ═══${NC}"
+    echo ""
+    echo -e "  ${DIM}This installs a ready-to-use automation hub:${NC}"
+    echo -e "  ${GREEN}  • n8n${NC}   - visual workflow automation"
+    echo -e "  ${GREEN}  • PostgreSQL${NC} - the database n8n stores data in"
+    echo ""
+    echo -e "  ${DIM}You'll create your admin account when you first open n8n.${NC}"
+    echo ""
+
+    if ! confirm "  Install the starter stack?" "y"; then
+        echo -e "${YELLOW}Cancelled.${NC}"
+        press_enter
+        return
+    fi
+
+    stack_install "starter"
+
+    echo ""
+    echo -e "${SILVER}  What's next?${NC}"
+    echo -e "  ${GREEN}  →${NC} Open n8n at http://localhost:5678 and create your account"
+    echo -e "  ${GREEN}  →${NC} Build your first workflow, or explore the marketplace for more apps"
+    echo ""
+    press_enter
+}
+
 stack_install() {
     local stack="$1"
     local stack_file="$STACK_DIR/$stack.stack"
@@ -61,6 +133,20 @@ stack_install() {
         echo -e "${SILVER}  [$installed_count/$total] Installing $svc_name...${NC}"
 
         if [ ! -f "$SERVICES_DIR/$svc_name.yml" ]; then
+            if [ -f "$MARKETPLACE_DIR/$svc_name.tool" ]; then
+                local tool_image tool_port tool_vars
+                tool_image=$(grep "^image:" "$MARKETPLACE_DIR/$svc_name.tool" | head -1 | sed 's/^image: //')
+                tool_port=$(grep "^port:" "$MARKETPLACE_DIR/$svc_name.tool" | head -1 | sed 's/^port: //')
+                tool_vars=$(grep "^vars:" "$MARKETPLACE_DIR/$svc_name.tool" | head -1 | sed 's/^vars: //')
+                stack_install_tool "$instance" "$tool_image" "${tool_port:-$svc_port}" "$tool_vars" || {
+                    echo -e "${RED}    Failed to install $svc_name. Skipping.${NC}"
+                    ((failed++))
+                    continue
+                }
+                echo -e "${GREEN}    $svc_name running on port ${tool_port:-$svc_port}${NC}"
+                echo ""
+                continue
+            fi
             echo -e "${RED}    Template '$svc_name' not found. Skipping.${NC}"
             ((failed++))
             continue
@@ -115,6 +201,8 @@ EOF
         cd "$target"
         if run_with_retry "docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null" 2 3; then
             echo -e "${GREEN}    $svc_name running on port $svc_port${NC}"
+            health_check "$instance" "http://localhost:$svc_port" 10 || \
+                echo -e "${YELLOW}    ($svc_name is starting - check soon)${NC}"
         else
             echo -e "${RED}    $svc_name failed to start${NC}"
             ((failed++))

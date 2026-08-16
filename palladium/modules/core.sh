@@ -49,6 +49,14 @@ show_help() {
     echo "  palladium logs <svc>   View service logs"
     echo "  palladium remove <svc> Remove a service"
     echo "  palladium list         List installed services"
+    echo "  palladium urls         Show launch URLs for every service"
+    echo "  palladium backup       Backup all services (with checksum)"
+    echo "  palladium verify       Verify a backup's integrity"
+    echo "  palladium migrate      Export everything to move to a new drive"
+    echo "  palladium restore      Restore from a backup"
+    echo "  palladium stack        Install a stack (n8n+Postgres, etc.)"
+    echo "  palladium starter      Guided first-run install"
+    echo "  palladium setup-desktop  Add a one-click desktop launcher"
     echo ""
 }
 

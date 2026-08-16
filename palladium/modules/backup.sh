@@ -4,6 +4,172 @@
 BACKUP_DIR="$DATA_DIR/backups"
 mkdir -p "$BACKUP_DIR"
 
+# Write a sidecar manifest + checksum for a backup archive
+write_backup_manifest() {
+    local backup_file="$1"
+    [ -f "$backup_file" ] || return 1
+    local manifest="$backup_file.sha256"
+
+    {
+        echo "archive=$(basename "$backup_file")"
+        echo "created=$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+        echo "palladium_version=$(cat "$PALLADIUM_HOME/../VERSION" 2>/dev/null || echo 'unknown')"
+        echo "services=$(ls "$INSTALLED_DIR" 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
+        echo "sha256=$(if command -v sha256sum &>/dev/null; then sha256sum "$backup_file" | awk '{print $1}'; else shasum -a 256 "$backup_file" 2>/dev/null | awk '{print $1}'; fi)"
+    } > "$manifest"
+    chmod 600 "$manifest" 2>/dev/null
+    echo "$manifest"
+}
+
+# Verify a backup archive integrity: checksum + gzip structure
+backup_verify() {
+    local file="${1:-}"
+    if [ -z "$file" ]; then
+        clear 2>/dev/null || true
+        echo -e "${SILVER}${BOLD}  ═══ Verify Backup ═══${NC}"
+        echo ""
+        local i=1
+        local backups=()
+        for b in "$BACKUP_DIR"/*.tar.gz; do
+            [ -f "$b" ] || continue
+            backups+=("$b")
+            echo -e "  ${BOLD}[$i]${NC}  $(basename "$b")"
+            ((i++))
+        done
+        if [ ${#backups[@]} -eq 0 ]; then
+            echo -e "  ${DIM}No backups to verify.${NC}"
+            press_enter
+            return
+        fi
+        echo ""
+        read -p "  Select backup to verify (0 to cancel): " choice
+        if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
+        if [ "$choice" -lt 1 ] || [ "$choice" -gt "${#backups[@]}" ]; then
+            echo -e "${RED}Invalid option${NC}"
+            press_enter
+            return
+        fi
+        file="${backups[$((choice-1))]}"
+    fi
+
+    [ -f "$file" ] || { echo -e "${RED}Backup not found: $file${NC}"; return 1; }
+
+    echo ""
+    echo -e "  Verifying $(basename "$file")..."
+
+    # 1. gzip integrity
+    if gzip -t "$file" 2>/dev/null; then
+        echo -e "  ${GREEN}✓${NC} gzip structure: OK"
+    else
+        echo -e "  ${RED}✗${NC} gzip structure: CORRUPT"
+        return 1
+    fi
+
+    # 2. tar readable
+    if tar tzf "$file" >/dev/null 2>&1; then
+        echo -e "  ${GREEN}✓${NC} tar contents:   OK"
+    else
+        echo -e "  ${RED}✗${NC} tar contents:   CORRUPT"
+        return 1
+    fi
+
+    # 3. checksum vs manifest
+    local manifest="$file.sha256"
+    if [ -f "$manifest" ]; then
+        local expected actual
+        expected=$(grep '^sha256=' "$manifest" | cut -d= -f2)
+        if command -v sha256sum &>/dev/null; then
+            actual=$(sha256sum "$file" | awk '{print $1}')
+        elif command -v shasum &>/dev/null; then
+            actual=$(shasum -a 256 "$file" | awk '{print $1}')
+        else
+            actual=""
+        fi
+        if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
+            echo -e "  ${GREEN}✓${NC} sha256 checksum: OK"
+        else
+            echo -e "  ${RED}✗${NC} sha256 checksum: MISMATCH"
+            return 1
+        fi
+    else
+        echo -e "  ${YELLOW}  (no manifest found; skipping checksum)${NC}"
+    fi
+
+    echo ""
+    echo -e "${GREEN}  Backup verified: $file${NC}"
+    echo ""
+    [ -z "${1:-}" ] && press_enter
+    return 0
+}
+
+# Migrate: full export (config + data) with manifest, ready to move drives
+migrate_drive() {
+    clear 2>/dev/null || true
+    echo -e "${SILVER}${BOLD}  ═══ Migrate to Another Drive ═══${NC}"
+    echo ""
+    echo -e "  ${DIM}Creates a complete backup you can copy to a new drive${NC}"
+    echo -e "  ${DIM}and restore with 'palladium restore'.${NC}"
+    echo ""
+
+    local count=0
+    for svc_dir in "$INSTALLED_DIR"/*/; do
+        [ -d "$svc_dir" ] && ((count++))
+    done
+    if [ $count -eq 0 ]; then
+        echo -e "  ${DIM}No services installed. Nothing to migrate.${NC}"
+        press_enter
+        return
+    fi
+
+    if ! confirm "  Create a full migration archive (includes service data)?"; then
+        echo -e "${YELLOW}Cancelled.${NC}"
+        press_enter
+        return
+    fi
+
+    echo ""
+    echo -e "${YELLOW}  Stopping services for a consistent snapshot...${NC}"
+    local stopped=()
+    for svc_dir in "$INSTALLED_DIR"/*/; do
+        [ -d "$svc_dir" ] || continue
+        local name=$(basename "$svc_dir")
+        if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
+            (cd "$svc_dir" && docker compose down 2>/dev/null || docker-compose down 2>/dev/null)
+            stopped+=("$name")
+        fi
+    done
+
+    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_file="$BACKUP_DIR/palladium-migrate-$timestamp.tar.gz"
+
+    echo -e "${YELLOW}  Creating archive...${NC}"
+    cd "$INSTALLED_DIR"
+    if tar czf "$backup_file" . 2>/dev/null; then
+        local manifest=$(write_backup_manifest "$backup_file")
+        echo ""
+        echo -e "${GREEN}  ═══════════════════════════════════════════${NC}"
+        echo -e "${GREEN}  Migration archive ready!${NC}"
+        echo -e "  ${GREEN}$backup_file${NC}"
+        echo -e "  ${DIM}Manifest: $manifest${NC}"
+        echo -e "${GREEN}  ═══════════════════════════════════════════${NC}"
+        echo ""
+        echo -e "  ${SILVER}Next steps:${NC}"
+        echo -e "  ${GREEN}  1.${NC} Copy both files to the new drive:"
+        echo -e "        ${SILVER}cp '$backup_file' '$manifest' <new-drive>/${NC}"
+        echo -e "  ${GREEN}  2.${NC} On the new drive, run: ${SILVER}palladium restore${NC}"
+    else
+        echo -e "${RED}  Migration failed.${NC}"
+    fi
+
+    echo ""
+    echo -e "${DIM}  Restarting services...${NC}"
+    for name in "${stopped[@]}"; do
+        svc_start "$name" 2>/dev/null
+    done
+
+    press_enter
+}
+
 backup_all() {
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ Backup All Services ═══${NC}"
@@ -86,11 +252,13 @@ backup_all() {
     cd "$INSTALLED_DIR"
     if tar $tar_flags "$backup_file" . $exclude_flags 2>/dev/null; then
         local backup_size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
+        local manifest_file=$(write_backup_manifest "$backup_file")
         echo ""
         echo -e "${GREEN}  ═══════════════════════════════════${NC}"
         echo -e "${GREEN}  Backup created!${NC}"
         echo -e "${GREEN}  $backup_file${NC}"
         echo -e "${GREEN}  Size: $backup_size${NC}"
+        [ -n "$manifest_file" ] && echo -e "${DIM}  Manifest: $manifest_file${NC}"
         echo -e "${GREEN}  ═══════════════════════════════════${NC}"
     else
         echo -e "${RED}  Backup failed.${NC}"

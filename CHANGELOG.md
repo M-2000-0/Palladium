@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.0.0-beta] - 2026-08-16
+
+### Added
+- **Plug-and-play resume** (PL-01): services now record their runtime state on start/stop and are automatically resumed when the drive is replugged (`record_runtime_state`, `resume_runtime_state` in services.sh; resume flow in plug-and-play.sh). The main CLI no longer stops all services on every exit - only interactive sessions shut down gracefully.
+- **One-click desktop launcher** (PL-02): `install-desktop-entry.sh` creates a `.desktop` entry on Linux, plus a `palladium setup-desktop` command; expanded terminal fallbacks (kitty, alacritty, tilix, xfce4-terminal, lxterminal, wezterm).
+- **Improved first-run** (PL-03): generated credentials are saved to a per-service `.credentials` file (chmod 600) and shown in a credentials summary card after installing n8n/Postgres.
+- **Guided starter experience** (PL-04): `palladium starter` / `starter_guided` walks through n8n + PostgreSQL install; stack installs now run per-service health checks.
+- **Status & launch URLs** (PL-05): `show_launch_urls` / `svc_urls`, `palladium urls` command, and onboarding "what's next" hints.
+- **Terminal dashboard upgrades** (PL-06): health column (HTTP probe), plus `health`, `info <n>`, and `ps` commands in dashboard-tui.
+- **Robust backups** (PL-07): backup manifest + sha256 checksums, `backup_verify`, and `palladium migrate` for full drive migration.
+- **Security by default** (PL-08): `security_harden` (default-password scan, secret-file permissions, local-only binding), `set_local_only` (bind a service to 127.0.0.1), `palladium security local-only <svc>`, `palladium harden`.
+- **New stacks** (PL-09): `automation`, `local-ai`, `web`, `data` `.stack` files; stack installer can now use marketplace `.tool` entries non-interactively.
+- **ChromeOS/Crostini detection** (PL-10): `/mnt/chromeos` mount paths and Crostini detection in plug-and-play.sh and chromebook-run.sh.
+- **Secure remote access** (PL-11): `remote_tunnel` (SSH reverse tunnel) and `remote_expose` (Caddy reverse-proxy Caddyfile generator).
+- **Monitoring/health** (PL-12): `monitor_health_check`, `monitor_watch` (alert + recovery guidance), `palladium monitor health|watch <svc>`.
+- **Marketplace expansion** (PL-13): 16 new tools - Nextcloud, Vaultwarden, Jellyfin, Immich, Paperless-ngx, Home Assistant, WordPress, Ghost, Metabase, NocoDB, Appsmith, Gotify, Ntfy, WireGuard Easy, FileBrowser, Syncthing.
+- **Clone polish** (PL-14): `clone_preflight` space checks, runtime-data exclusions (backups, monitor logs, API state) for clone and full-backup.
+- **v2.0-beta release polish** (PL-15): version bumped to 2.0.0-beta, expanded unit test suite (54 tests), and `.gitattributes` enforcing LF line endings for scripts.
+- **Test fixes**: brace-balance check now ignores single-quoted strings at token boundaries; module-sourcing regex accepts `dashboard-tui.sh`.
+
+### Changed
+- Main CLI dispatch: `setup-desktop`, `urls`, `starter`, `verify`, `migrate`, `harden`, `monitor health|watch`, `remote tunnel|expose`, `security local-only|harden`.
+- Monitor and security menus extended with new options.
+
 ## [1.2.0] - 2026-07-19
 
 ### Added

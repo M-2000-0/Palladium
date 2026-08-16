@@ -1,0 +1,5 @@
+# desc: Automation hub: n8n workflows with database + message queue
+# services: n8n, PostgreSQL, Redis
+n8n|5678
+postgres|5432
+redis|6379

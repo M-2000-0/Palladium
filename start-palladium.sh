@@ -62,17 +62,28 @@ launch_server() {
 launch_server && exit 0
 
 # Fallback: open Palladium bash menu in a terminal window
-if command -v x-terminal-emulator &>/dev/null; then
-    x-terminal-emulator -e "cd '$PALLADIUM_DIR' && bash palladium; echo 'Stopped. Press Enter.'; read"
-elif command -v gnome-terminal &>/dev/null; then
-    gnome-terminal -- bash -c "cd '$PALLADIUM_DIR' && bash palladium; echo 'Stopped. Press Enter.'; read"
-elif command -v xterm &>/dev/null; then
-    xterm -e "cd '$PALLADIUM_DIR' && bash palladium; echo 'Stopped. Press Enter.'; read"
-elif command -v konsole &>/dev/null; then
-    konsole --hold -e "cd '$PALLADIUM_DIR' && bash palladium"
-elif [ "$(uname)" = "Darwin" ]; then
-    osascript -e "tell application \"Terminal\" to do script \"cd '$PALLADIUM_DIR' && bash palladium\""
-else
-    cd "$PALLADIUM_DIR"
-    exec bash palladium
-fi
+for t in x-terminal-emulator gnome-terminal konsole xfce4-terminal \
+         tilix lxterminal alacritty kitty wezterm xterm; do
+    command -v "$t" &>/dev/null && { TERM_CMD="$t"; break; }
+done
+
+case "$TERM_CMD" in
+    x-terminal-emulator) x-terminal-emulator -e "cd '$PALLADIUM_DIR' && bash palladium; echo 'Stopped. Press Enter.'; read" ;;
+    gnome-terminal) gnome-terminal -- bash -c "cd '$PALLADIUM_DIR' && bash palladium; echo 'Stopped. Press Enter.'; read" ;;
+    konsole) konsole --hold -e "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    xfce4-terminal) xfce4-terminal --hold -e "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    tilix) tilix -e "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    lxterminal) lxterminal -e "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    kitty) kitty --hold bash -c "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    alacritty) alacritty -e bash -c "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    wezterm) wezterm start -- bash -c "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    xterm) xterm -hold -e "cd '$PALLADIUM_DIR' && bash palladium" ;;
+    *)
+        if [ "$(uname)" = "Darwin" ]; then
+            osascript -e "tell application \"Terminal\" to do script \"cd '$PALLADIUM_DIR' && bash palladium\""
+        else
+            cd "$PALLADIUM_DIR"
+            exec bash palladium
+        fi
+        ;;
+esac

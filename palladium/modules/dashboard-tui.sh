@@ -1,6 +1,21 @@
 #!/bin/bash
 # dashboard-tui.sh - Interactive terminal dashboard (Claude Code-style TUI)
 
+# HTTP health probe for a running service (short timeout, silent)
+svc_health() {
+    local port="$1"
+    [ -z "$port" ] && { echo "n/a"; return; }
+    if command -v curl &>/dev/null; then
+        if curl -sf --max-time 2 -o /dev/null "http://localhost:$port"; then
+            echo "ok"
+        else
+            echo "down"
+        fi
+    else
+        echo "?"
+    fi
+}
+
 server_dashboard() {
     local cols rows
     cols=$(tput cols 2>/dev/null || echo 90)
@@ -42,8 +57,8 @@ server_dashboard() {
         echo ""
 
         # ── SERVICES TABLE ──────────────────────────────────────
-        printf "  \e[1m%-4s %-20s %-8s %-12s %s\e[0m\n" "#" "Service" "Status" "Port" "URL"
-        printf "  \e[2m%-4s %-20s %-8s %-12s %s\e[0m\n" "────" "────────────────────" "────────" "────────────" "────────────────"
+        printf "  \e[1m%-4s %-20s %-8s %-7s %-12s %s\e[0m\n" "#" "Service" "Status" "Health" "Port" "URL"
+        printf "  \e[2m%-4s %-20s %-8s %-7s %-12s %s\e[0m\n" "────" "────────────────────" "────────" "───────" "────────────" "────────────────"
 
         local index=1
         for svc_dir in "$INSTALLED_DIR"/*/; do
@@ -51,19 +66,31 @@ server_dashboard() {
             local name=$(basename "$svc_dir")
             local status_icon="\e[31m●\e[0m"
             local status_text="\e[31mstopped\e[0m"
+            local health="\e[2m—\e[0m"
+            local running=false
             if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$" 2>/dev/null; then
                 status_icon="\e[32m●\e[0m"
                 status_text="\e[32mrunning\e[0m"
+                running=true
             fi
             local port=""
             local port_file="$svc_dir/.port"
             [ -f "$port_file" ] && port=$(cat "$port_file")
+            if $running && [ -n "$port" ]; then
+                local h
+                h=$(svc_health "$port")
+                case "$h" in
+                    ok)   health="\e[32mok\e[0m" ;;
+                    down) health="\e[31mdown\e[0m" ;;
+                    *)    health="\e[33m?\e[0m" ;;
+                esac
+            fi
             local url=""
             if [ -n "$port" ]; then
                 url="http://localhost:$port"
             fi
-            printf "  \e[1m[%2d]\e[0m %-20s %b %-4s %-12s %s\n" \
-                "$index" "$name" "$status_icon" "$status_text" "$port" "$url"
+            printf "  \e[1m[%2d]\e[0m %-20s %b %-7s %b %-12s %s\n" \
+                "$index" "$name" "$status_icon" "$status_text" "$health" "$port" "$url"
             ((index++))
         done
 
@@ -94,7 +121,7 @@ server_dashboard() {
 
         # ── COMMAND PROMPT (Claude Code style) ──────────────────
         printf "  \e[1;36m╭─\e[0m \e[2mPalladium CLI\e[0m\n"
-        printf "  \e[1;36m├\e[0m  \e[2mCommands: status, start <n>, stop <n>, logs <n>, restart <n>, help, q\e[0m\n"
+        printf "  \e[1;36m├\e[0m  \e[2mCommands: status, health, start <n>, stop <n>, logs <n>, restart <n>, info <n>, open <n>, urls, ps, help, q\e[0m\n"
         printf "  \e[1;36m╰─\e[0m \e[1m>\e[0m "
         read -r cmd
 
@@ -107,18 +134,83 @@ server_dashboard() {
                 echo ""
                 echo -e "  ${SILVER}Commands:${NC}"
                 echo -e "    ${BOLD}status${NC}           Show this dashboard"
+                echo -e "    ${BOLD}health${NC}           Check every service's HTTP health"
                 echo -e "    ${BOLD}start <n>${NC}        Start service by number"
                 echo -e "    ${BOLD}stop <n>${NC}         Stop service by number"
                 echo -e "    ${BOLD}restart <n>${NC}      Restart service by number"
                 echo -e "    ${BOLD}logs <n>${NC}         Show logs for service"
+                echo -e "    ${BOLD}info <n>${NC}         Show service details (.meta)"
                 echo -e "    ${BOLD}open <n>${NC}         Open service in browser"
                 echo -e "    ${BOLD}urls${NC}             Show all service URLs"
+                echo -e "    ${BOLD}ps${NC}               Raw docker ps"
                 echo -e "    ${BOLD}q${NC}                Quit dashboard"
                 echo ""
                 press_enter
                 continue
                 ;;
             status|refresh)
+                continue
+                ;;
+            health)
+                echo ""
+                local any=0
+                for svc_dir in "$INSTALLED_DIR"/*/; do
+                    [ -d "$svc_dir" ] || continue
+                    local name=$(basename "$svc_dir")
+                    local port=""
+                    [ -f "$svc_dir/.port" ] && port=$(cat "$svc_dir/.port")
+                    local st
+                    if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$" 2>/dev/null; then
+                        st="\e[32mrunning\e[0m"
+                        if [ -n "$port" ]; then
+                            local h
+                            h=$(svc_health "$port")
+                            case "$h" in
+                                ok)   st="$st  \e[32mhealth: ok\e[0m" ;;
+                                down) st="$st  \e[31mhealth: DOWN\e[0m" ;;
+                                *)    st="$st  \e[33mhealth: ?\e[0m" ;;
+                            esac
+                        fi
+                    else
+                        st="\e[31mstopped\e[0m"
+                    fi
+                    printf "  %-20s %b\n" "$name" "$st"
+                    any=1
+                done
+                [ $any -eq 0 ] && echo -e "  ${DIM}No services installed.${NC}"
+                echo ""
+                press_enter
+                continue
+                ;;
+            ps)
+                echo ""
+                docker ps 2>/dev/null || echo -e "  ${RED}Docker is not available.${NC}"
+                echo ""
+                press_enter
+                continue
+                ;;
+            info\ *)
+                local num="${cmd#info }"
+                local i=1
+                for svc_dir in "$INSTALLED_DIR"/*/; do
+                    [ -d "$svc_dir" ] || continue
+                    if [ "$i" -eq "$num" ] 2>/dev/null; then
+                        local name=$(basename "$svc_dir")
+                        echo ""
+                        if [ -f "$svc_dir/.meta" ]; then
+                            while IFS= read -r line; do
+                                [ -n "$line" ] && echo -e "  ${SILVER}${line}${NC}"
+                            done < "$svc_dir/.meta"
+                        fi
+                        local p=""
+                        [ -f "$svc_dir/.port" ] && p=$(cat "$svc_dir/.port")
+                        [ -n "$p" ] && echo -e "  ${SILVER}url${NC}: http://localhost:$p"
+                        [ -f "$svc_dir/.credentials" ] && echo -e "  ${DIM}credentials stored in $svc_dir/.credentials${NC}"
+                        press_enter
+                        break
+                    fi
+                    ((i++))
+                done
                 continue
                 ;;
             urls|url|links)

@@ -1,6 +1,6 @@
 # Palladium — Universal Portable Server Manager
 
-[![Version](https://img.shields.io/badge/version-1.2.0-blue)]()
+[![Version](https://img.shields.io/badge/version-2.0.0--beta-blue)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)]()
 
@@ -38,9 +38,14 @@ cd palladium
 ```bash
 palladium install-tools    # installs Git, Docker, Python, Node.js, VS Code
 palladium marketplace      # browse 50+ services
+palladium starter          # guided first-run (n8n + PostgreSQL)
 palladium stack starter    # one-command full stack
+palladium urls             # launch URLs for every service
 palladium dashboard        # live server overview
 palladium web              # ZPX web dashboard (no Docker required)
+palladium migrate          # export everything to move to a new drive
+palladium verify           # verify a backup's integrity
+palladium harden           # apply security hardening
 ```
 
 ---
@@ -48,16 +53,18 @@ palladium web              # ZPX web dashboard (no Docker required)
 ## Features
 
 - **Portable** — Lives on a USB/SSD. Works on any machine with Docker.
+- **Plug-and-play resume** — Services you were running are automatically resumed when you replug the drive (`plug-and-play.sh`).
 - **Service catalog** — 50+ services via marketplace + AI app catalog (AI, databases, DevOps, web, messaging)
 - **Marketplace** — One-command install: Ollama, n8n, Postgres, Grafana, Portainer, MinIO, and more
-- **Stacks** — Pre-built bundles: Starter (n8n+DB), Business, Dev, Production
+- **Stacks** — Pre-built bundles: Starter (n8n+DB), Automation, Local AI, Web, Data, Business, Dev, Production
 - **AI Toolkit** — Local LLMs (Ollama), API connectors (OpenAI, Anthropic, Groq), RAG pipelines
-- **Dashboard** — Interactive terminal UI (Claude Code–style) with services, resources, URLs
+- **Dashboard** — Interactive terminal UI (Claude Code–style) with services, HTTP health, resources, URLs
 - **Web Dashboard** — Pull up `palladium web` for a browser UI written in ZPX (Palladium's own language): browse the marketplace, install/start/stop services, and watch live stats & event log — no Docker required to view
-- **Security** — AES-256 secrets vault, firewall setup, HTTPS certs, password audit
-- **Backup & Clone** — Full service backup/restore, clone to another drive
-- **Monitoring** — CPU/RAM/Disk live monitor, service health, alerting (Telegram/email)
+- **Security** — AES-256 secrets vault, firewall setup, HTTPS certs, password audit, hardening (`palladium harden`) and local-only binding
+- **Backup & Clone** — Full service backup/restore with checksum verification, `palladium migrate` to move drives, clone with pre-flight checks
+- **Monitoring** — CPU/RAM/Disk live monitor, HTTP health checks, service watch with alerting (Telegram/email)
 - **USB Autorun** — Plug-and-play: insert USB, Palladium starts automatically
+- **Remote access** — SSH reverse tunnels and Caddy reverse-proxy config to expose services securely
 
 ## Why USB?
 

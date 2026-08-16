@@ -1,0 +1,5 @@
+# desc: Web hosting: Nginx reverse proxy with database + cache
+# services: Nginx, PostgreSQL, Redis
+nginx|80
+postgres|5432
+redis|6379

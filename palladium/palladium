@@ -12,13 +12,18 @@ DATA_DIR="$PALLADIUM_HOME/data"
 INSTALLED_DIR="$DATA_DIR/installed"
 
 # Trap for cleanup on exit/interrupt
+# Subcommands must not shut down all services; only an interactive session does.
+PALLADIUM_INTERACTIVE="${PALLADIUM_INTERACTIVE:-0}"
 cleanup_on_exit() {
-    echo -e "\n${YELLOW}Shutting down Palladium services...${NC}"
-    for svc_dir in "$INSTALLED_DIR"/*/; do
-        [ -d "$svc_dir" ] || continue
-        (cd "$svc_dir" && docker compose down 2>/dev/null || docker-compose down 2>/dev/null)
-    done
-    echo -e "${GREEN}Services stopped. Goodbye!${NC}"
+    record_runtime_state 2>/dev/null || true
+    if [ "$PALLADIUM_INTERACTIVE" = "1" ]; then
+        echo -e "\n${YELLOW}Shutting down Palladium services...${NC}"
+        for svc_dir in "$INSTALLED_DIR"/*/; do
+            [ -d "$svc_dir" ] || continue
+            (cd "$svc_dir" && docker compose down 2>/dev/null || docker-compose down 2>/dev/null)
+        done
+        echo -e "${GREEN}Services stopped. Goodbye!${NC}"
+    fi
 }
 trap cleanup_on_exit SIGINT SIGTERM EXIT
 
@@ -116,6 +121,13 @@ fi
 case "${1:-}" in
     setup)       "$PALLADIUM_HOME/../setup.sh" "$@" ;;
     setup-autorun) shift; autorun_setup "$@" ;;
+    setup-desktop|desktop-entry)
+        if [ -f "$PALLADIUM_HOME/install-desktop-entry.sh" ]; then
+            bash "$PALLADIUM_HOME/install-desktop-entry.sh"
+        else
+            echo -e "${RED}install-desktop-entry.sh not found${NC}"
+        fi
+        ;;
     --version|-v) echo "Palladium v$PALLADIUM_VERSION" ;;
     uninstall)   "$PALLADIUM_HOME/../uninstall.sh" ;;
     start)       shift; svc_start "$@" ;;
@@ -124,10 +136,14 @@ case "${1:-}" in
     logs)        shift; svc_logs "$@" ;;
     remove)      shift; svc_remove "$@" ;;
     list)        svc_list_installed ;;
+    urls)        svc_urls ;;
     install)     shift; svc_install "$@" ;;
     launch)      shift; svc_launch "$@" ;;
     stack)       shift; stack_install "$@" ;;
+    starter)     starter_guided ;;
     backup)      shift; backup_all ;;
+    verify)      shift; backup_verify "$@" ;;
+    migrate)     migrate_drive ;;
     restore)     shift; restore_backup ;;
     cleanup)     cleanup_all ;;
     marketplace) shift; marketplace_browse ;;
@@ -137,9 +153,22 @@ case "${1:-}" in
     server)      shift; server_dashboard ;;
     ai)          shift; ai_menu ;;
     data)        shift; data_menu ;;
-    security)    shift; security_menu ;;
+    security)    shift
+        case "${1:-}" in
+            local-only) shift; set_local_only "$@" ;;
+            harden) security_harden ;;
+            *) security_menu ;;
+        esac
+        ;;
+    harden)    security_harden ;;
     network)     shift; network_menu ;;
-    monitor)     shift; monitor_menu ;;
+    monitor)     shift
+        case "${1:-}" in
+            health) monitor_health_check ;;
+            watch) shift; monitor_watch "$@" ;;
+            *) monitor_menu ;;
+        esac
+        ;;
     updates)     shift; updates_menu ;;
     notify)      shift; notify_menu ;;
     profile)     shift; profiles_menu ;;
@@ -158,7 +187,13 @@ case "${1:-}" in
         fi
         ;;
     install-tools|tools) install_tools ;;
-    remote)      shift; remote_menu "$@" ;;
+    remote)      shift
+        case "${1:-}" in
+            tunnel) remote_tunnel ;;
+            expose) remote_expose ;;
+            *) remote_menu "$@" ;;
+        esac
+        ;;
     help)        show_help ;;
     *)           main_menu ;;
 esac

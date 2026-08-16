@@ -1,0 +1,5 @@
+# desc: Data layer: PostgreSQL + Redis with Adminer for browsing
+# services: PostgreSQL, Redis, Adminer
+postgres|5432
+redis|6379
+adminer|8080

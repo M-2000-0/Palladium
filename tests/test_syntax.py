@@ -157,7 +157,7 @@ def test_function_references():
     if palladium_path.exists():
         sourced = set()
         for line in safe_read(palladium_path).splitlines():
-            m = re.match(r'^source\s+"\$MODULES_DIR/(\w+\.sh)"', line)
+            m = re.match(r'^source\s+"\$MODULES_DIR/([\w-]+\.sh)"', line)
             if m: sourced.add(m.group(1))
         module_files = set(f.name for f in mod_dir.glob("*.sh"))
         missing = module_files - sourced
@@ -186,6 +186,10 @@ def test_brace_balance():
 def _check_brace(fp: Path):
     if not fp.exists(): return
     c = fp.read_text(encoding="utf-8", errors="replace")
+    # Remove genuine single-quoted strings (regex char classes like [^}] are
+    # otherwise counted as code). Guard on a token boundary so apostrophes
+    # inside words (e.g. "Let's") are not treated as string delimiters.
+    c = re.sub(r"(?<![A-Za-z0-9_])'([^'\\\n]|\\.)*'", "", c)
     o, cl = c.count("{"), c.count("}")
     rel = fp.relative_to(PROJECT)
     test(f"{rel} braces ({o}:{cl})", o == cl,

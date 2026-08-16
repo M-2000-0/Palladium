@@ -1,4 +1,7 @@
 #!/bin/bash
+# plug-and-play.sh - One-shot launcher for a Palladium USB/SSD
+# Run once after plugging in the drive: detects the host, prepares Docker,
+# resumes previously running services, and opens the Palladium menu.
 set -e
 
 BASE="$(cd "$(dirname "$0")" && pwd)"
@@ -12,6 +15,12 @@ BOLD='\033[1m'
 DIM='\033[2m'
 NC='\033[0m'
 
+# --- Fast path: skip banner for scripting ---------------------------------
+QUICK=0
+case "${1:-}" in
+    --quick|-q) QUICK=1 ;;
+esac
+
 detect_os() {
     case "$(uname -s)" in
         Linux*)  echo "linux" ;;
@@ -23,10 +32,22 @@ detect_os() {
 
 OS=$(detect_os)
 
-clear 2>/dev/null || true
-echo ""
-echo -e "${SILVER}${BOLD}"
-cat << 'EOF'
+# Detect ChromeOS / Crostini (Linux container inside ChromeOS)
+detect_chromeos() {
+    [ -n "$CROS_SDK_VERSION" ] && return 0
+    [ -d "/mnt/chromeos" ] && return 0
+    [ -f "/opt/google/cros-containers" ] && return 0
+    grep -qi "chromebook\|chromeos" /proc/version 2>/dev/null
+}
+
+IS_CHROMEOS=false
+detect_chromeos && IS_CHROMEOS=true
+
+if [ "$QUICK" = "0" ]; then
+    clear 2>/dev/null || true
+    echo ""
+    echo -e "${SILVER}${BOLD}"
+    cat << 'EOF'
 ██████╗  █████╗ ██╗     ██╗      █████╗ ██████╗ ██╗██╗   ██╗███╗   ███╗
 ██╔══██╗██╔══██╗██║     ██║     ██╔══██╗██╔══██╗██║██║   ██║████╗ ████║
 ██████╔╝███████║██║     ██║     ███████║██║  ██║██║██║   ██║██╔████╔██║
@@ -34,10 +55,11 @@ cat << 'EOF'
 ██║     ██║  ██║███████╗███████╗██║  ██║██████╔╝██║╚██████╔╝██║ ╚═╝ ██║
 ╚═╝     ╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═╝╚═════╝ ╚═╝ ╚═════╝ ╚═╝     ╚═╝
 EOF
-echo -e "${NC}"
-echo -e "  ${SILVER}${BOLD}Portable Server Manager${NC}"
-echo -e "  ${DIM}Plug in. Power up. Host anything.${NC}"
-echo ""
+    echo -e "${NC}"
+    echo -e "  ${SILVER}${BOLD}Portable Server Manager${NC}"
+    echo -e "  ${DIM}Plug in. Power up. Host anything.${NC}"
+    echo ""
+fi
 
 DRIVE_TYPE=""
 MOUNT_POINT=""
@@ -51,8 +73,16 @@ elif [ "$OS" = "windows" ]; then
     DRIVE_TYPE="Local"
 fi
 
+# In ChromeOS / WSL the drive often shows as a local mount
+if [ -z "$DRIVE_TYPE" ] && { $IS_CHROMEOS || [ -d /mnt/chromeos ]; }; then
+    if echo "$BASE" | grep -qE "/mnt/(c|f|chromeos)"; then
+        DRIVE_TYPE="USB/SSD"
+        MOUNT_POINT="$BASE"
+    fi
+fi
+
 if [ -n "$DRIVE_TYPE" ]; then
-    echo -e "  ${GREEN}Running from:${NC} $DRIVE_TYPE"
+    echo -e "  ${GREEN}Running from:${NC} $DRIVE_TYPE${IS_CHROMEOS:+  ${BLUE}[ChromeOS]${NC}}"
     [ -n "$MOUNT_POINT" ] && echo -e "  ${GREEN}Location:${NC} $MOUNT_POINT"
     echo ""
 fi
@@ -122,4 +152,23 @@ fi
 
 echo -e "  ${DIM}Launching Palladium...${NC}"
 echo ""
+
+# Resume services that were running the last time this drive was used
+resume_services() {
+    local state_file="$BASE/palladium/data/.runtime-state"
+    [ -f "$state_file" ] || return 0
+    local resumed=0
+    while IFS= read -r name; do
+        [ -z "$name" ] && continue
+        [ -d "$BASE/palladium/data/installed/$name" ] || continue
+        if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
+            echo -e "  ${GREEN}→${NC} Resuming $name..."
+            (cd "$BASE/palladium/data/installed/$name" && docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null)
+            resumed=1
+        fi
+    done < "$state_file"
+    [ $resumed -eq 1 ] && echo ""
+}
+resume_services
+
 exec "$BASE/palladium/palladium"

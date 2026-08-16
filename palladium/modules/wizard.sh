@@ -73,6 +73,39 @@ generate_password() {
     echo
 }
 
+# Persist generated credentials for an instance (chmod 600)
+save_credentials() {
+    local target="$1"; shift
+    [ -d "$target" ] || return 0
+    local f="$target/.credentials"
+    > "$f" 2>/dev/null || return 0
+    for line in "$@"; do
+        [ -n "$line" ] && echo "$line" >> "$f"
+    done
+    chmod 600 "$f" 2>/dev/null
+    if command -v icacls &>/dev/null; then
+        local win_user="${USERNAME:-$(whoami 2>/dev/null)}"
+        [ -n "$win_user" ] && icacls "$f" /inheritance:r /grant "${win_user}:F" >/dev/null 2>&1
+    fi
+}
+
+# Show a boxed credentials summary after install
+show_credentials_summary() {
+    local instance="$1"; shift
+    local url="$1"; shift
+    echo ""
+    echo -e "${GREEN}  ═══════════════════════════════════════════${NC}"
+    echo -e "${GREEN}  $instance is running!${NC}"
+    echo -e "${GREEN}  $url${NC}"
+    for line in "$@"; do
+        [ -z "$line" ] && continue
+        echo -e "  ${SILVER}${line%%=*}${NC}: ${line#*=}"
+    done
+    echo -e "  ${DIM}Credentials saved to $INSTALLED_DIR/$instance/.credentials${NC}"
+    echo -e "${GREEN}  ═══════════════════════════════════════════${NC}"
+    echo ""
+}
+
 wizard_install() {
     local svc="$1"
     local template="$SERVICES_DIR/$svc.yml"
@@ -99,6 +132,7 @@ wizard_install() {
     echo ""
     local env_vars=()
     local port=""
+    local cred_lines=()
 
     # Load any previously saved API keys from shared store
     load_saved_api_keys
@@ -121,6 +155,7 @@ wizard_install() {
 
             port="$pt"
             env_vars=("TZ=$tz" "POSTGRES_PASSWORD=$pg" "DB_POSTGRESDB_PASSWORD=$pg" "PORT=$pt" "INSTANCE_NAME=$instance_name")
+            cred_lines=("User=owner (create in browser)" "DB password=$pg" "URL=http://localhost:$pt")
 
             # Detect LAN IP for webhooks
             local detected_ip=""
@@ -172,6 +207,7 @@ wizard_install() {
             fi
             port="$pt"
             env_vars=("POSTGRES_USER=$u" "POSTGRES_PASSWORD=$p" "POSTGRES_DB=$db" "PORT=$pt")
+            cred_lines=("User=$u" "Password=$p" "Database=$db" "URL=http://localhost:$pt")
             ;;
         *)
             local pt=$(prompt_port "  Port" "8080")
@@ -252,11 +288,8 @@ EOF
     health_check "$instance_name" "http://localhost:$port" 15
 
     echo ""
-    echo -e "${GREEN}  ═══════════════════════════════════${NC}"
-    echo -e "${GREEN}  $instance_name is running!${NC}"
-    echo -e "${GREEN}  http://localhost:$port${NC}"
-    echo -e "${GREEN}  ═══════════════════════════════════${NC}"
-    echo ""
+    show_credentials_summary "$instance_name" "http://localhost:$port" "${cred_lines[@]}"
+    save_credentials "$target" "${cred_lines[@]}"
 
     # Auto-open in browser
     local url="http://localhost:$port"

@@ -1,4 +1,48 @@
 #!/bin/bash
+# services.sh - Service lifecycle management
+# Includes plug-and-play runtime state so services resume when the drive is replugged.
+
+RUNTIME_STATE_FILE="$DATA_DIR/.runtime-state"
+
+# Record which services are currently running (used for plug-and-play resume)
+record_runtime_state() {
+    local tmp="${RUNTIME_STATE_FILE}.tmp"
+    > "$tmp" 2>/dev/null || return 0
+    for svc_dir in "$INSTALLED_DIR"/*/; do
+        [ -d "$svc_dir" ] || continue
+        local name=$(basename "$svc_dir")
+        if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
+            echo "$name" >> "$tmp"
+        fi
+    done
+    mv "$tmp" "$RUNTIME_STATE_FILE" 2>/dev/null
+    chmod 600 "$RUNTIME_STATE_FILE" 2>/dev/null
+}
+
+# Start services that were running when Palladium last shut down
+resume_runtime_state() {
+    [ -f "$RUNTIME_STATE_FILE" ] || return 0
+    ensure_docker >/dev/null 2>&1 || return 0
+    local to_resume=()
+    while IFS= read -r name; do
+        [ -z "$name" ] && continue
+        [ -d "$INSTALLED_DIR/$name" ] || continue
+        if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
+            to_resume+=("$name")
+        fi
+    done < "$RUNTIME_STATE_FILE"
+
+    if [ ${#to_resume[@]} -gt 0 ]; then
+        echo -e "${SILVER}  Resuming your running services...${NC}"
+        for name in "${to_resume[@]}"; do
+            echo -e "  ${GREEN}→${NC} starting $name..."
+            svc_start "$name" >/dev/null 2>&1 || \
+                echo -e "  ${YELLOW}  could not start $name${NC}"
+        done
+        echo ""
+    fi
+}
+
 svc_list_installed() {
     echo -e "${SILVER}Installed services:${NC}"
     echo ""
@@ -29,6 +73,7 @@ svc_start() {
         echo -e '${GREEN}Starting $svc...${NC}'
         docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null
     " && echo -e "${GREEN}$svc started.${NC}" || echo -e "${RED}Failed to start $svc${NC}"
+    record_runtime_state
 }
 
 svc_stop() {
@@ -40,6 +85,7 @@ svc_stop() {
     echo -e "${YELLOW}Stopping $svc...${NC}"
     docker compose down 2>/dev/null || docker-compose down 2>/dev/null
     echo -e "${GREEN}$svc stopped.${NC}"
+    record_runtime_state
 }
 
 svc_status() {
@@ -57,6 +103,36 @@ svc_status() {
             echo ""
         done
     fi
+}
+
+# Print launch URLs for all installed services
+show_launch_urls() {
+    local base_host="${1:-localhost}"
+    local count=0
+    echo -e "${SILVER}Your services:${NC}"
+    echo ""
+    for d in "$INSTALLED_DIR"/*/; do
+        [ -d "$d" ] || continue
+        local name=$(basename "$d")
+        [ -f "$d/.port" ] || continue
+        local port=$(cat "$d/.port")
+        local state="${RED}stopped${NC}"
+        docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$" && state="${GREEN}running${NC}"
+        printf "  %-28s %s  http://%s:%s\n" "$name" "$state" "$base_host" "$port"
+        ((count++))
+    done
+    [ $count -eq 0 ] && echo -e "  ${DIM}No services installed. Try 'palladium starter'.${NC}"
+    echo ""
+    echo -e "  ${DIM}Tip: 'palladium status' shows container details.${NC}"
+}
+
+svc_urls() {
+    # Prefer the LAN IP so URLs work from phones/other machines
+    local ip="localhost"
+    if command -v hostname &>/dev/null && hostname -I &>/dev/null 2>&1; then
+        ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    fi
+    show_launch_urls "$ip"
 }
 
 svc_logs() {

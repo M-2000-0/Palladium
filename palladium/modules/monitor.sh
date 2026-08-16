@@ -12,6 +12,8 @@ monitor_menu() {
     echo -e "  ${BOLD}[2]${NC}  ${GREEN}Service status${NC}      Uptime for all services"
     echo -e "  ${BOLD}[3]${NC}  ${GREEN}Live monitor${NC}        Real-time dashboard"
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Set limits${NC}          CPU/RAM limits per service"
+    echo -e "  ${BOLD}[5]${NC}  ${GREEN}Health check${NC}        HTTP health of every service"
+    echo -e "  ${BOLD}[6]${NC}  ${GREEN}Watch service${NC}       Alert + recovery guidance"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
     read -p "  Select: " choice
@@ -20,8 +22,120 @@ monitor_menu() {
         2) service_uptime ;;
         3) live_monitor ;;
         4) set_limits ;;
+        5) monitor_health_check ;;
+        6) monitor_watch ;;
         0) return ;;
     esac
+}
+
+# HTTP health probe for a running service
+http_health() {
+    local port="$1"
+    [ -z "$port" ] && { echo "n/a"; return; }
+    if command -v curl &>/dev/null; then
+        curl -sf --max-time 3 -o /dev/null "http://localhost:$port" && echo "ok" || echo "down"
+    else
+        echo "?"
+    fi
+}
+
+# One-shot health check across all installed services
+monitor_health_check() {
+    clear 2>/dev/null || true
+    echo -e "${SILVER}${BOLD}  ═══ Service Health ═══${NC}"
+    echo ""
+
+    local down=0
+    for svc_dir in "$INSTALLED_DIR"/*/; do
+        [ -d "$svc_dir" ] || continue
+        local name=$(basename "$svc_dir")
+        local port=""
+        [ -f "$svc_dir/.port" ] && port=$(cat "$svc_dir/.port")
+
+        if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
+            echo -e "  ${RED}  ○ $name${NC}  stopped"
+            ((down++))
+            continue
+        fi
+        if [ -z "$port" ]; then
+            echo -e "  ${GREEN}  ● $name${NC}  running (no HTTP port)"
+            continue
+        fi
+        case "$(http_health "$port")" in
+            ok)   echo -e "  ${GREEN}  ● $name${NC}  http://localhost:$port  ${GREEN}ok${NC}" ;;
+            down) echo -e "  ${RED}  ● $name${NC}  http://localhost:$port  ${RED}DOWN${NC}"
+                  ((down++))
+                  ;;
+            *)    echo -e "  ${YELLOW}  ● $name${NC}  http://localhost:$port  ${YELLOW}?${NC}" ;;
+        esac
+    done
+
+    echo ""
+    if [ $down -eq 0 ]; then
+        echo -e "${GREEN}  All services healthy.${NC}"
+    else
+        echo -e "${RED}  $down service(s) need attention.${NC}"
+        echo -e "  ${DIM}Try: palladium start <service>   or   palladium logs <service>${NC}"
+    fi
+    press_enter
+}
+
+# Watch a service's HTTP health, alert on failure, suggest recovery
+monitor_watch() {
+    local svc="${1:-}"
+    if [ -z "$svc" ]; then
+        clear 2>/dev/null || true
+        echo -e "${SILVER}${BOLD}  ═══ Watch Service ═══${NC}"
+        echo ""
+        local services=()
+        local i=1
+        for svc_dir in "$INSTALLED_DIR"/*/; do
+            [ -d "$svc_dir" ] || continue
+            local name=$(basename "$svc_dir")
+            services+=("$name")
+            echo -e "  ${BOLD}[$i]${NC}  $name"
+            ((i++))
+        done
+        [ ${#services[@]} -eq 0 ] && { echo -e "  ${DIM}No services.${NC}"; press_enter; return; }
+        echo ""
+        read -p "  Service to watch: " choice
+        svc="${services[$((choice-1))]}"
+    fi
+
+    [ -d "$INSTALLED_DIR/$svc" ] || { echo -e "${RED}Service '$svc' not found.${NC}"; return 1; }
+    local port=""
+    [ -f "$INSTALLED_DIR/$svc/.port" ] && port=$(cat "$INSTALLED_DIR/$svc/.port")
+
+    echo ""
+    echo -e "${SILVER}  Watching $svc${NC} ${DIM}(Ctrl+C to stop)${NC}"
+    echo ""
+
+    local was_down=false
+    while true; do
+        local running=false
+        docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${svc}$" && running=true
+
+        if $running && [ -n "$port" ] && [ "$(http_health "$port")" = "ok" ]; then
+            printf "  \e[32m●\e[0m %s  http://localhost:%s  ok   %s\r" "$svc" "$port" "$(date +%H:%M:%S)"
+            was_down=false
+        else
+            printf "  \e[31m●\e[0m %s  DOWN                      %s\r" "$svc" "$(date +%H:%M:%S)"
+            if ! $was_down; then
+                echo ""
+                echo ""
+                echo -e "${RED}  $svc is DOWN!${NC}"
+                send_notification "Service '$svc' is DOWN. http://localhost:$port" "Palladium Alert" 2>/dev/null
+                echo "$svc DOWN $(date)" >> "$MONITOR_DIR/alerts.log" 2>/dev/null
+                echo -e "  ${SILVER}Recovery:${NC}"
+                echo -e "  ${GREEN}  1.${NC}  palladium start $svc"
+                echo -e "  ${GREEN}  2.${NC}  palladium logs $svc   (check for errors)"
+                echo -e "  ${GREEN}  3.${NC}  palladium status $svc"
+                echo ""
+                was_down=true
+            fi
+        fi
+        sleep 10
+    done
 }
 
 resource_usage() {

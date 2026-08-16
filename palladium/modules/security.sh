@@ -55,6 +55,7 @@ security_menu() {
     echo -e "  ${BOLD}[7]${NC}  ${YELLOW}Audit Log${NC}           View security events"
     echo -e "  ${BOLD}[8]${NC}  ${YELLOW}Secrets Rotation${NC}    Rotate/expire secrets"
     echo -e "  ${BOLD}[9]${NC}  ${YELLOW}CIS Docker Bench${NC}    Docker security audit"
+    echo -e "  ${BOLD}[10]${NC} ${YELLOW}Harden${NC}            Apply hardening (defaults, perms, local-only)"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
     read -p "  Select: " choice
@@ -68,6 +69,7 @@ security_menu() {
         7) security_audit_log ;;
         8) security_secrets_rotation ;;
         9) security_cis_docker_bench ;;
+        10) security_harden ;;
         0) return ;;
     esac
 }
@@ -436,6 +438,103 @@ generate_https_certs() {
 # ============================================
 
 AUDIT_LOG="$DATA_DIR/audit.log"
+
+# Bind a service to localhost only (127.0.0.1) so it is not reachable from the LAN
+set_local_only() {
+    local svc="$1"
+    [ -z "$svc" ] && { echo -e "${RED}Service name required.${NC}"; return 1; }
+    local d="$INSTALLED_DIR/$svc"
+    [ -d "$d" ] || { echo -e "${RED}Service '$svc' not found.${NC}"; return 1; }
+    local compose="$d/docker-compose.yml"
+    [ -f "$compose" ] || { echo -e "${RED}No docker-compose.yml for '$svc'.${NC}"; return 1; }
+
+    # Rewrite "port:port" -> "127.0.0.1:port:port"
+    sed_inplace 's/^\(\s*-\s*\)"\([0-9]\+\):\([0-9]\+\)"/\1"127.0.0.1:\2:\3"/g' "$compose"
+
+    echo -e "${YELLOW}  Recreating $svc bound to localhost only...${NC}"
+    cd "$d"
+    docker compose down 2>/dev/null || docker-compose down 2>/dev/null
+    docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null
+
+    echo -e "${GREEN}  $svc is now only reachable from this machine.${NC}"
+    audit_log "LOCAL_ONLY" "Bound $svc to 127.0.0.1" "SUCCESS"
+}
+
+# Apply hardening to all services: default-password scan, file permissions, local-only option
+security_harden() {
+    clear 2>/dev/null || true
+    echo -e "${SILVER}${BOLD}  ═══ Security Hardening ═══${NC}"
+    echo ""
+
+    local issues=0
+
+    echo -e "${SILVER}[1/3]${NC} Scanning for default passwords..."
+    for svc_dir in "$INSTALLED_DIR"/*/; do
+        [ -d "$svc_dir" ] || continue
+        local name=$(basename "$svc_dir")
+        local found=false
+        if [ -f "$svc_dir/.env" ] && grep -qi "changeme\|password=.*1234" "$svc_dir/.env" 2>/dev/null; then
+            found=true
+        fi
+        if [ -f "$svc_dir/docker-compose.yml" ] && grep -qi "changeme" "$svc_dir/docker-compose.yml" 2>/dev/null; then
+            found=true
+        fi
+        if $found; then
+            echo -e "  ${RED}  ✗ $name${NC} uses a default/weak password"
+            ((issues++))
+        else
+            echo -e "  ${GREEN}  ✓ $name${NC}"
+        fi
+    done
+
+    echo -e "${SILVER}[2/3]${NC} Locking down secret files..."
+    for f in "$DATA_DIR"/.env "$DATA_DIR"/.api_keys "$DATA_DIR"/.runtime-state; do
+        [ -f "$f" ] && chmod 600 "$f" 2>/dev/null
+    done
+    for svc_dir in "$INSTALLED_DIR"/*/; do
+        [ -d "$svc_dir" ] || continue
+        [ -f "$svc_dir/.env" ] && chmod 600 "$svc_dir/.env" 2>/dev/null
+        [ -f "$svc_dir/.credentials" ] && chmod 600 "$svc_dir/.credentials" 2>/dev/null
+        [ -f "$svc_dir/.port" ] && chmod 600 "$svc_dir/.port" 2>/dev/null
+    done
+    echo -e "  ${GREEN}  ✓ permissions tightened${NC}"
+
+    echo -e "${SILVER}[3/3]${NC} Network exposure..."
+    local exposed=()
+    for svc_dir in "$INSTALLED_DIR"/*/; do
+        [ -d "$svc_dir" ] || continue
+        local name=$(basename "$svc_dir")
+        [ -f "$svc_dir/.port" ] || continue
+        local port=$(cat "$svc_dir/.port")
+        if port_exposed "$port"; then
+            exposed+=("$name")
+            echo -e "  ${YELLOW}  • $name${NC} is reachable from the network (port $port)"
+        fi
+    done
+    if [ ${#exposed[@]} -eq 0 ]; then
+        echo -e "  ${GREEN}  ✓ nothing exposed${NC}"
+    else
+        echo ""
+        if confirm "  Bind all exposed services to localhost only?" "n"; then
+            for name in "${exposed[@]}"; do
+                set_local_only "$name"
+            done
+            audit_log "HARDEN" "Bound services to localhost: ${exposed[*]}" "SUCCESS"
+        fi
+    fi
+
+    echo ""
+    echo -e "${SILVER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    if [ $issues -eq 0 ]; then
+        echo -e "  ${GREEN}Hardening complete - no weak passwords found.${NC}"
+    else
+        echo -e "  ${RED}Change the weak password(s) found above.${NC}"
+        echo -e "  ${DIM}Tip: uninstall + reinstall the service to generate fresh credentials.${NC}"
+    fi
+    echo -e "${SILVER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    audit_log "HARDEN" "Hardening scan complete; $issues issue(s)" "INFO"
+    press_enter
+}
 
 # Log security events
 audit_log() {

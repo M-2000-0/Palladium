@@ -1,5 +1,6 @@
 #!/bin/bash
 main_menu() {
+    export PALLADIUM_INTERACTIVE=1
     while true; do
         # First-run welcome
         if [ ! -f "$PALLADIUM_HOME/.welcome_shown" ]; then
