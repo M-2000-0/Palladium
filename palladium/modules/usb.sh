@@ -12,10 +12,14 @@ detect_usb_drive() {
     # Method 1: lsblk (Linux)
     if command -v lsblk &>/dev/null; then
         while IFS= read -r line; do
-            local dev=$(echo "$line" | awk '{print $1}')
-            local mount=$(echo "$line" | awk '{print $7}')
-            local size=$(echo "$line" | awk '{print $4}')
-            local rm=$(echo "$line" | awk '{print $2}')
+            local dev
+            dev=$(echo "$line" | awk '{print $1}')
+            local mount
+            mount=$(echo "$line" | awk '{print $7}')
+            local size
+            size=$(echo "$line" | awk '{print $4}')
+            local rm
+            rm=$(echo "$line" | awk '{print $2}')
             if [ "$rm" = "1" ] && [ -n "$mount" ] && [ "$mount" != "/" ]; then
                 drives+=("$mount|$size|$dev")
             fi
@@ -25,9 +29,12 @@ detect_usb_drive() {
     # Method 2: findmnt (Linux)
     if [ ${#drives[@]} -eq 0 ] && command -v findmnt &>/dev/null; then
         while IFS= read -r line; do
-            local mount=$(echo "$line" | awk '{print $1}')
-            local fstype=$(echo "$line" | awk '{print $2}')
-            local size=$(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $2}')
+            local mount
+            mount=$(echo "$line" | awk '{print $1}')
+            local fstype
+            fstype=$(echo "$line" | awk '{print $2}')
+            local size
+            size=$(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $2}')
             if [ -n "$mount" ] && [ "$fstype" != "tmpfs" ] && [ "$fstype" != "squashfs" ]; then
                 drives+=("$mount|${size}M|auto")
             fi
@@ -39,7 +46,8 @@ detect_usb_drive() {
         for dir in /media/*/  /media/*/*/; do
             [ -d "$dir" ] || continue
             if [ -f "$dir/palladium" ] || [ -d "$dir/palladium" ]; then
-                local size=$(df -m "$dir" 2>/dev/null | awk 'NR==2 {print $2}')
+                local size
+                size=$(df -m "$dir" 2>/dev/null | awk 'NR==2 {print $2}')
                 drives+=("$dir|${size}M|auto")
             fi
         done
@@ -47,20 +55,25 @@ detect_usb_drive() {
 
     # Method 4: Check if palladium is running from a removable drive
     if [ ${#drives[@]} -eq 0 ]; then
-        local palladium_dev=$(df "$PALLADIUM_HOME" 2>/dev/null | awk 'NR==2 {print $1}')
+        local palladium_dev
+        palladium_dev=$(df "$PALLADIUM_HOME" 2>/dev/null | awk 'NR==2 {print $1}')
         if [ -n "$palladium_dev" ]; then
             local is_removable=false
             if [ -b "$palladium_dev" ]; then
-                local dev_name=$(basename "$palladium_dev")
+                local dev_name
+                dev_name=$(basename "$palladium_dev")
                 if [ -f "/sys/block/$dev_name/removable" ]; then
-                    local removable=$(cat "/sys/block/$dev_name/removable" 2>/dev/null)
+                    local removable
+                    removable=$(cat "/sys/block/$dev_name/removable" 2>/dev/null)
                     [ "$removable" = "1" ] && is_removable=true
                 fi
             fi
 
             if $is_removable; then
-                local mount=$(df "$PALLADIUM_HOME" 2>/dev/null | awk 'NR==2 {print $6}')
-                local size=$(df -m "$PALLADIUM_HOME" 2>/dev/null | awk 'NR==2 {print $2}')
+                local mount
+                mount=$(df "$PALLADIUM_HOME" 2>/dev/null | awk 'NR==2 {print $6}')
+                local size
+                size=$(df -m "$PALLADIUM_HOME" 2>/dev/null | awk 'NR==2 {print $2}')
                 drives+=("$mount|${size}M|$palladium_dev")
             fi
         fi
@@ -80,9 +93,11 @@ get_drive_type() {
 
     # Check removable flag
     local is_removable=false
-    local dev_name=$(lsblk -no PKNAME,MOUNTPOINT 2>/dev/null | grep "$mount" | awk '{print $1}' | head -1)
+    local dev_name
+    dev_name=$(lsblk -no PKNAME,MOUNTPOINT 2>/dev/null | grep "$mount" | awk '{print $1}' | head -1)
     if [ -n "$dev_name" ] && [ -f "/sys/block/$dev_name/removable" ]; then
-        local removable=$(cat "/sys/block/$dev_name/removable" 2>/dev/null)
+        local removable
+        removable=$(cat "/sys/block/$dev_name/removable" 2>/dev/null)
         [ "$removable" = "1" ] && is_removable=true
     fi
 
@@ -103,14 +118,16 @@ get_drive_type() {
 
 check_usb_storage() {
     local mount="$1"
-    local available_mb=$(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $4}')
+    local available_mb
+    available_mb=$(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $4}')
 
     if [ -z "$available_mb" ]; then
         echo -e "${YELLOW}  Could not check storage.${NC}"
         return 0
     fi
 
-    local drive_type=$(get_drive_type "$mount" "$(( $(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $2}') ))")
+    local drive_type
+    drive_type=$(get_drive_type "$mount" "$(( $(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $2}') ))")
 
     echo -e "${SILVER}  Drive: ${BOLD}$mount${NC}"
     echo -e "  Type:  ${BOLD}$drive_type${NC}"
@@ -156,7 +173,8 @@ check_usb_storage() {
 
 usb_optimize_mode() {
     local mount="$1"
-    local drive_type=$(get_drive_type "$mount" "$(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $2}')")
+    local drive_type
+    drive_type=$(get_drive_type "$mount" "$(df -m "$mount" 2>/dev/null | awk 'NR==2 {print $2}')")
 
     if [ "$drive_type" = "usb" ]; then
         echo -e "${SILVER}  USB Mode: Minimal footprint activated${NC}"
@@ -204,7 +222,8 @@ show_usb_info() {
     echo ""
 
     while IFS='|' read -r mount size dev; do
-        local drive_type=$(get_drive_type "$mount" "$(echo "$size" | tr -d 'M')")
+        local drive_type
+        drive_type=$(get_drive_type "$mount" "$(echo "$size" | tr -d 'M')")
         local type_color="${GREEN}"
         [ "$drive_type" = "usb" ] && type_color="${YELLOW}"
         [ "$drive_type" = "ssd-small" ] && type_color="${SILVER}"

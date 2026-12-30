@@ -31,7 +31,8 @@ lock_acquire() {
     local lock_name="$1"
     local lock_file="$LOCK_DIR/${lock_name}.lock"
     local timeout="${2:-10}"
-    local start_time=$(date +%s)
+    local start_time
+    start_time=$(date +%s)
     
     while ! mkdir "$lock_file" 2>/dev/null; do
         if [ $(($(date +%s) - start_time)) -ge "$timeout" ]; then
@@ -62,7 +63,8 @@ with_lock() {
 
 check_storage() {
     local path="${1:-.}"
-    local available_mb=$(df -m "$path" 2>/dev/null | awk 'NR==2 {print $4}')
+    local available_mb
+    available_mb=$(df -m "$path" 2>/dev/null | awk 'NR==2 {print $4}')
 
     if [ -z "$available_mb" ]; then
         echo -e "${YELLOW}  Warning: Could not check storage. Proceeding anyway.${NC}"
@@ -355,8 +357,9 @@ cleanup_all() {
     echo -e "${YELLOW}  Stopping all Palladium services...${NC}"
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
-        cd "$svc_dir"
+        local name
+        name=$(basename "$svc_dir")
+        cd "$svc_dir" || return 1
         docker compose down 2>/dev/null || docker-compose down 2>/dev/null
     done || true
 

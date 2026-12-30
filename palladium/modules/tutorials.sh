@@ -14,7 +14,7 @@ tutorials_menu() {
     echo -e "  ${BOLD}[7]${NC}  ${GREEN}All Commands${NC}        Quick reference"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select tutorial: " choice
+    read -r -p "  Select tutorial: " choice
     case $choice in
         1) tutorial_getting_started ;;
         2) tutorial_first_app ;;

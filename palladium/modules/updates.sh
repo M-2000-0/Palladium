@@ -12,7 +12,8 @@ updates_menu() {
     echo -e "${SILVER}${BOLD}  ═══ Updates ═══${NC}"
     echo ""
     echo -e "  Palladium version: ${GREEN}v$CURRENT_VERSION${NC}"
-    local tier=$(license_get_tier 2>/dev/null || echo "free")
+    local tier
+    tier=$(license_get_tier 2>/dev/null || echo "free")
     echo -e "  License tier: ${GREEN}$(echo "$tier" | tr '[:lower:]' '[:upper:]')${NC}"
     echo ""
     echo -e "  ${BOLD}[1]${NC}  ${GREEN}Check for updates${NC}"
@@ -21,7 +22,7 @@ updates_menu() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Update all services${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) check_updates ;;
         2) update_palladium ;;
@@ -72,7 +73,8 @@ update_palladium() {
     local github_repo="M-2000-0/Palladium"
 
     # Backup current
-    local backup="$DATA_DIR/backups/palladium-pre-update-$(date +%Y%m%d).tar.gz"
+    local backup
+    backup="$DATA_DIR/backups/palladium-pre-update-$(date +%Y%m%d).tar.gz"
     cd "$PALLADIUM_HOME/.." 2>/dev/null || true
     tar czf "$backup" palladium/ 2>/dev/null || true
     echo -e "${GREEN}Current version backed up.${NC}"
@@ -83,7 +85,7 @@ update_palladium() {
         local git_dir="$PALLADIUM_HOME"
         [ -d "$PALLADIUM_HOME/.git" ] || git_dir="$PALLADIUM_HOME/.."
         echo -e "${YELLOW}Pulling latest from git...${NC}"
-        cd "$git_dir"
+        cd "$git_dir" || return 1
         if git pull 2>/dev/null; then
             echo -e "${GREEN}Updated successfully via git pull.${NC}"
             echo -e "${DIM}Restart Palladium to use the new version.${NC}"
@@ -94,7 +96,8 @@ update_palladium() {
 
     # Fallback: download release
     echo -e "${YELLOW}Downloading latest release...${NC}"
-    local tmp_dir=$(mktemp -d)
+    local tmp_dir
+    tmp_dir=$(mktemp -d)
     local zip_file="$tmp_dir/palladium.zip"
 
     if curl -fsSL -o "$zip_file" "https://github.com/$github_repo/archive/refs/heads/main.zip" 2>/dev/null; then
@@ -102,7 +105,8 @@ update_palladium() {
         unzip -q -o "$zip_file" -d "$tmp_dir" 2>/dev/null
 
         # Find extracted directory
-        local extracted=$(find "$tmp_dir" -maxdepth 2 -name "palladium" -type d | head -1)
+        local extracted
+        extracted=$(find "$tmp_dir" -maxdepth 2 -name "palladium" -type d | head -1)
         if [ -n "$extracted" ]; then
             echo -e "${DIM}Files updated. Your data/ folder is preserved.${NC}"
             echo -e "${GREEN}Update complete! Restart Palladium.${NC}"
@@ -124,8 +128,10 @@ update_images() {
 
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
-        local image=$(grep "image:" "$svc_dir/docker-compose.yml" 2>/dev/null | head -1 | awk '{print $2}' | sed 's/"//g')
+        local name
+        name=$(basename "$svc_dir")
+        local image
+        image=$(grep "image:" "$svc_dir/docker-compose.yml" 2>/dev/null | head -1 | awk '{print $2}' | sed 's/"//g')
 
         if [ -n "$image" ]; then
             echo -e "  Updating $name ($image)..."
@@ -144,13 +150,15 @@ update_all_services() {
 
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
-        local image=$(grep "image:" "$svc_dir/docker-compose.yml" 2>/dev/null | head -1 | awk '{print $2}' | sed 's/"//g')
+        local name
+        name=$(basename "$svc_dir")
+        local image
+        image=$(grep "image:" "$svc_dir/docker-compose.yml" 2>/dev/null | head -1 | awk '{print $2}' | sed 's/"//g')
 
         if [ -n "$image" ]; then
             echo -e "  Updating $name..."
             docker pull "$image" 2>/dev/null
-            cd "$svc_dir"
+            cd "$svc_dir" || return 1
             docker compose down 2>/dev/null || docker-compose down 2>/dev/null
             docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null
             echo -e "  ${GREEN}  $name updated and restarted${NC}"
@@ -173,7 +181,8 @@ update_docker_images() {
         return
     fi
 
-    local images=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>' 2>/dev/null)
+    local images
+    images=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -v '<none>' 2>/dev/null)
 
     if [ -z "$images" ]; then
         echo -e "${YELLOW}No Docker images found.${NC}"
@@ -200,7 +209,8 @@ version_info() {
     echo -e "  Palladium version: ${GREEN}$CURRENT_VERSION${NC}"
     echo ""
 
-    local git_commit=$(git log --oneline -1 2>/dev/null)
+    local git_commit
+    git_commit=$(git log --oneline -1 2>/dev/null)
     if [ -n "$git_commit" ]; then
         echo -e "  Git commit: ${SILVER}$git_commit${NC}"
     else
@@ -208,7 +218,8 @@ version_info() {
     fi
 
     if command -v docker &>/dev/null; then
-        local docker_ver=$(docker --version 2>/dev/null)
+        local docker_ver
+        docker_ver=$(docker --version 2>/dev/null)
         echo -e "  Docker: ${SILVER}$docker_ver${NC}"
     else
         echo -e "  Docker: ${RED}Not installed${NC}"

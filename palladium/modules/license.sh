@@ -107,7 +107,8 @@ license_parse_expiry() {
     local chars="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     for (( i=0; i<${#encoded}; i++ )); do
         local c="${encoded:$i:1}"
-        local idx=$(echo "${chars}" | grep -o ".\{${c}\}" | wc -c)
+        local idx
+        idx=$(echo "${chars}" | grep -o ".\{${c}\}" | wc -c)
         val=$(( val * 36 + idx - 1 ))
     done
     # Convert days since epoch to epoch
@@ -144,7 +145,8 @@ license_validate_offline() {
     # Expiry check
     local expiry_epoch
     expiry_epoch=$(license_parse_expiry "$key")
-    local now_epoch=$(date +%s)
+    local now_epoch
+    now_epoch=$(date +%s)
     if [ "$expiry_epoch" -gt 0 ] && [ "$now_epoch" -gt "$expiry_epoch" ]; then
         echo "expired"
         return 1
@@ -211,8 +213,10 @@ license_check_online_cache() {
 
     local validated_at
     validated_at=$(grep -o '"validated_at":[0-9]*' "$cache_file" | cut -d: -f2)
-    local now=$(date +%s)
-    local age=$(( now - validated_at ))
+    local now
+    now=$(date +%s)
+    local age
+    age=$(( now - validated_at ))
 
     if [ "$age" -gt "$LICENSE_CACHE_TTL" ]; then
         return 1  # Cache expired
@@ -257,8 +261,10 @@ license_check() {
             if [ -f "$cache_file" ]; then
                 local validated_at
                 validated_at=$(grep -o '"validated_at":[0-9]*' "$cache_file" | cut -d: -f2)
-                local now=$(date +%s)
-                local age=$(( now - validated_at ))
+                local now
+                now=$(date +%s)
+                local age
+                age=$(( now - validated_at ))
                 if [ "$age" -lt "$LICENSE_GRACE_PERIOD" ]; then
                     local cached_tier
                     cached_tier=$(grep -o '"tier":"[^"]*"' "$cache_file" | cut -d'"' -f4)
@@ -485,7 +491,7 @@ license_prompt_upgrade() {
     echo -e "  ${BOLD}[2]${NC}  Learn more / Purchase"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) license_activate ;;
         2)
@@ -531,7 +537,7 @@ license_menu() {
     echo -e "  ${BOLD}[4]${NC}  Upgrade plan"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) license_activate ;;
         2) license_show ;;

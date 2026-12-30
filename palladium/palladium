@@ -40,7 +40,8 @@ done
 
 log_message() {
     local level="${2:-INFO}"
-    local msg="[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $1"
+    local msg
+    msg="[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $1"
     [ -n "$log_file" ] && echo "$msg" >> "$log_file"
     $debug_mode && echo -e "\e[2m$msg\e[0m" >&2
 }

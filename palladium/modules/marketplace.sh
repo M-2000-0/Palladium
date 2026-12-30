@@ -32,7 +32,7 @@ marketplace_browse() {
     echo -e "  ${BOLD}[9]${NC}  ${MAGENTA}Custom Install${NC}    Install from Docker image or URL"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select category: " choice
+    read -r -p "  Select category: " choice
 
     case $choice in
         1) marketplace_category "ai" ;;
@@ -63,12 +63,17 @@ marketplace_category() {
     # Load tools from marketplace YAML files
     for tool_file in "$MARKETPLACE_DIR"/*.tool; do
         [ -f "$tool_file" ] || continue
-        local tool_cat=$(grep "^category:" "$tool_file" | head -1 | cut -d' ' -f2)
+        local tool_cat
+        tool_cat=$(grep "^category:" "$tool_file" | head -1 | cut -d' ' -f2)
         if [ "$category" = "all" ] || [ "$tool_cat" = "$category" ]; then
-            local name=$(basename "$tool_file" .tool)
-            local desc=$(grep "^desc:" "$tool_file" | head -1 | sed 's/^desc: //')
-            local image=$(grep "^image:" "$tool_file" | head -1 | sed 's/^image: //')
-            local port=$(grep "^port:" "$tool_file" | head -1 | sed 's/^port: //')
+            local name
+            name=$(basename "$tool_file" .tool)
+            local desc
+            desc=$(grep "^desc:" "$tool_file" | head -1 | sed 's/^desc: //')
+            local image
+            image=$(grep "^image:" "$tool_file" | head -1 | sed 's/^image: //')
+            local port
+            port=$(grep "^port:" "$tool_file" | head -1 | sed 's/^port: //')
             tools+=("$name|$image|$port|$desc")
             echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC}"
             echo -e "        ${DIM}$desc${NC}"
@@ -86,14 +91,18 @@ marketplace_category() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select tool to install: " choice
+    read -r -p "  Select tool to install: " choice
 
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#tools[@]}" ]; then
-        local selected="${tools[$((choice-1))]}"
-        local name=$(echo "$selected" | cut -d'|' -f1)
-        local image=$(echo "$selected" | cut -d'|' -f2)
-        local port=$(echo "$selected" | cut -d'|' -f3)
+        local selected
+        selected="${tools[$((choice-1))]}"
+        local name
+        name=$(echo "$selected" | cut -d'|' -f1)
+        local image
+        image=$(echo "$selected" | cut -d'|' -f2)
+        local port
+        port=$(echo "$selected" | cut -d'|' -f3)
         marketplace_install_tool "$name" "$image" "$port"
     fi
 }
@@ -107,8 +116,10 @@ marketplace_install_tool() {
     echo -e "${SILVER}${BOLD}  ═══ Installing: $name ═══${NC}"
     echo ""
 
-    local desc=$(grep "^desc:" "$MARKETPLACE_DIR/$name.tool" 2>/dev/null | head -1 | sed 's/^desc: //')
-    local vars=$(grep "^vars:" "$MARKETPLACE_DIR/$name.tool" 2>/dev/null | head -1 | sed 's/^vars: //')
+    local desc
+    desc=$(grep "^desc:" "$MARKETPLACE_DIR/$name.tool" 2>/dev/null | head -1 | sed 's/^desc: //')
+    local vars
+    vars=$(grep "^vars:" "$MARKETPLACE_DIR/$name.tool" 2>/dev/null | head -1 | sed 's/^vars: //')
 
     [ -n "$desc" ] && echo -e "  ${DIM}$desc${NC}" && echo ""
 
@@ -129,9 +140,12 @@ marketplace_install_tool() {
         echo -e "${SILVER}  Configuration:${NC}"
         IFS=',' read -ra VAR_ARRAY <<< "$vars"
         for var in "${VAR_ARRAY[@]}"; do
-            local var_name=$(echo "$var" | cut -d'=' -f1)
-            local var_default=$(echo "$var" | cut -d'=' -f2)
-            local value=$(prompt_value "  $var_name" "$var_default")
+            local var_name
+            var_name=$(echo "$var" | cut -d'=' -f1)
+            local var_default
+            var_default=$(echo "$var" | cut -d'=' -f2)
+            local value
+            value=$(prompt_value "  $var_name" "$var_default")
             env_vars+=("$var_name=$value")
         done
     fi
@@ -178,7 +192,7 @@ EOF
     }
 
     echo -e "${YELLOW}Starting $name...${NC}"
-    cd "$target"
+    cd "$target" || return 1
 
     if ! run_with_retry "docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null" 3 5; then
         show_install_error "$name" "Failed to start"
@@ -217,18 +231,24 @@ marketplace_custom_install() {
     check_docker_available || { press_enter; return; }
     check_storage "$PALLADIUM_HOME" || { press_enter; return; }
 
-    local name=$(prompt_value "  Tool name")
-    local image=$(prompt_value "  Docker image (e.g. ollama/ollama:latest)")
-    local port=$(prompt_value "  Port" "8080")
+    local name
+    name=$(prompt_value "  Tool name")
+    local image
+    image=$(prompt_value "  Docker image (e.g. ollama/ollama:latest)")
+    local port
+    port=$(prompt_value "  Port" "8080")
 
     check_existing_service "$name" "$port"
     local exist_result=$?
     [ $exist_result -eq 1 ] && { press_enter; return; }
     [ $exist_result -eq 2 ] && port=$(prompt_value "  Different port" "9090")
 
-    local extra_ports=$(prompt_value "  Extra port mappings (e.g. 11434:11434, empty to skip)" "")
-    local volumes=$(prompt_value "  Volumes (e.g. /data:/data, empty to skip)" "")
-    local env_input=$(prompt_value "  Env vars (KEY=VAL,KEY2=VAL2, empty to skip)" "")
+    local extra_ports
+    extra_ports=$(prompt_value "  Extra port mappings (e.g. 11434:11434, empty to skip)" "")
+    local volumes
+    volumes=$(prompt_value "  Volumes (e.g. /data:/data, empty to skip)" "")
+    local env_input
+    env_input=$(prompt_value "  Env vars (KEY=VAL,KEY2=VAL2, empty to skip)" "")
 
     echo ""
     confirm "  Install $image as $name?" || { press_enter; return; }
@@ -289,7 +309,7 @@ EOF
         press_enter; return
     }
 
-    cd "$target"
+    cd "$target" || return 1
     if ! run_with_retry "docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null" 3 5; then
         show_install_error "$name" "Failed to start"
         press_enter; return
@@ -312,8 +332,10 @@ marketplace_search() {
     echo ""
     for tool_file in "$MARKETPLACE_DIR"/*.tool; do
         [ -f "$tool_file" ] || continue
-        local name=$(basename "$tool_file" .tool)
-        local desc=$(grep "^desc:" "$tool_file" | head -1 | sed 's/^desc: //')
+        local name
+        name=$(basename "$tool_file" .tool)
+        local desc
+        desc=$(grep "^desc:" "$tool_file" | head -1 | sed 's/^desc: //')
         if echo "$name $desc" | grep -qi "$query"; then
             echo -e "  ${GREEN}$name${NC} - $desc"
         fi
@@ -327,7 +349,8 @@ marketplace_search() {
 # Rate a tool (1-5 stars)
 marketplace_rate() {
     local tool_file="$1"
-    local name=$(basename "$tool_file" .tool)
+    local name
+    name=$(basename "$tool_file" .tool)
     local rating_file="$DATA_DIR/marketplace/ratings/$name.rating"
     
     mkdir -p "$(dirname "$rating_file")"
@@ -335,17 +358,23 @@ marketplace_rate() {
     echo -e "${SILVER}${BOLD}  ═══ Rate $name ═══${NC}"
     echo ""
     
-    local current_avg=$(cat "$rating_file" 2>/dev/null || echo "0:0")
-    local avg=$(echo "$current_avg" | cut -d: -f1)
-    local count=$(echo "$current_avg" | cut -d: -f2)
+    local current_avg
+    current_avg=$(cat "$rating_file" 2>/dev/null || echo "0:0")
+    local avg
+    avg=$(echo "$current_avg" | cut -d: -f1)
+    local count
+    count=$(echo "$current_avg" | cut -d: -f2)
     echo -e "  Current rating: ${YELLOW}$avg${NC} stars (${count} votes)"
     echo ""
     
-    local rating=$(prompt_value "  Your rating (1-5)" "5")
+    local rating
+    rating=$(prompt_value "  Your rating (1-5)" "5")
     [[ "$rating" =~ ^[1-5]$ ]] || { echo -e "${RED}Invalid rating${NC}"; return 1; }
     
-    local new_count=$((count + 1))
-    local new_avg=$(awk "BEGIN {printf \"%.1f\", (($avg * $count) + $rating) / $new_count}")
+    local new_count
+    new_count=$((count + 1))
+    local new_avg
+    new_avg=$(awk "BEGIN {printf \"%.1f\", (($avg * $count) + $rating) / $new_count}")
     echo "$new_avg:$new_count" > "$rating_file"
     
     echo -e "${GREEN}  Thanks! New average: $new_avg stars ($new_count votes)${NC}"
@@ -361,9 +390,12 @@ marketplace_check_updates() {
     
     for tool_file in "$MARKETPLACE_DIR"/*.tool; do
         [ -f "$tool_file" ] || continue
-        local name=$(basename "$tool_file" .tool)
-        local image=$(grep "^image:" "$tool_file" | head -1 | sed 's/^image: //')
-        local current_digest=$(docker inspect --format='{{.Id}}' "$image" 2>/dev/null | cut -d: -f2 | head -c 12)
+        local name
+        name=$(basename "$tool_file" .tool)
+        local image
+        image=$(grep "^image:" "$tool_file" | head -1 | sed 's/^image: //')
+        local current_digest
+        current_digest=$(docker inspect --format='{{.Id}}' "$image" 2>/dev/null | cut -d: -f2 | head -c 12)
         
         # Check if image exists locally
         if [ -z "$current_digest" ]; then
@@ -373,7 +405,8 @@ marketplace_check_updates() {
         
         # Pull latest to check
         echo -n "  Checking $name... "
-        local latest_digest=$(docker pull "$image" 2>/dev/null | grep -oE 'sha256:[a-f0-9]{12}' | head -1)
+        local latest_digest
+        latest_digest=$(docker pull "$image" 2>/dev/null | grep -oE 'sha256:[a-f0-9]{12}' | head -1)
         
         if [ -n "$latest_digest" ] && [ "$latest_digest" != "$current_digest" ]; then
             echo -e "${GREEN}Update available${NC} (current: ${current_digest}, latest: ${latest_digest})"
@@ -399,7 +432,8 @@ marketplace_update_tool() {
     
     [ -f "$tool_file" ] || { echo -e "${RED}Tool not found: $name${NC}"; return 1; }
     
-    local image=$(grep "^image:" "$tool_file" | head -1 | sed 's/^image: //')
+    local image
+    image=$(grep "^image:" "$tool_file" | head -1 | sed 's/^image: //')
     local target="$INSTALLED_DIR/$name"
     
     [ -d "$target" ] || { echo -e "${RED}Tool not installed: $name${NC}"; return 1; }
@@ -410,7 +444,7 @@ marketplace_update_tool() {
     docker pull "$image" || { echo -e "${RED}Failed to pull image${NC}"; return 1; }
     
     # Restart with new image
-    cd "$target"
+    cd "$target" || return 1
     docker compose down 2>/dev/null || docker-compose down 2>/dev/null
     docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null
     
@@ -425,15 +459,22 @@ marketplace_submit() {
     echo "This will generate a .tool file and GitHub PR template."
     echo ""
     
-    local name=$(prompt_value "  Tool name (lowercase, no spaces)")
+    local name
+    name=$(prompt_value "  Tool name (lowercase, no spaces)")
     [[ "$name" =~ ^[a-z0-9-]+$ ]] || { echo -e "${RED}Invalid name${NC}"; return 1; }
     
-    local desc=$(prompt_value "  Short description")
-    local image=$(prompt_value "  Docker image")
-    local port=$(prompt_value "  Port" "8080")
-    local category=$(prompt_value "  Category (ai/data/automation/web/devops/messaging/storage)" "web")
-    local volumes=$(prompt_value "  Volumes (comma-separated, e.g. ./data:/data)" "")
-    local env=$(prompt_value "  Environment vars (KEY=VAL,KEY2=VAL2)" "")
+    local desc
+    desc=$(prompt_value "  Short description")
+    local image
+    image=$(prompt_value "  Docker image")
+    local port
+    port=$(prompt_value "  Port" "8080")
+    local category
+    category=$(prompt_value "  Category (ai/data/automation/web/devops/messaging/storage)" "web")
+    local volumes
+    volumes=$(prompt_value "  Volumes (comma-separated, e.g. ./data:/data)" "")
+    local env
+    env=$(prompt_value "  Environment vars (KEY=VAL,KEY2=VAL2)" "")
     
     local tool_file="$MARKETPLACE_DIR/$name.tool"
     
@@ -468,11 +509,15 @@ marketplace_ratings() {
     
     for tool_file in "$MARKETPLACE_DIR"/*.tool; do
         [ -f "$tool_file" ] || continue
-        local name=$(basename "$tool_file" .tool)
+        local name
+        name=$(basename "$tool_file" .tool)
         local rating_file="$DATA_DIR/marketplace/ratings/$name.rating"
-        local current_avg=$(cat "$rating_file" 2>/dev/null || echo "0:0")
-        local avg=$(echo "$current_avg" | cut -d: -f1)
-        local count=$(echo "$current_avg" | cut -d: -f2)
+        local current_avg
+        current_avg=$(cat "$rating_file" 2>/dev/null || echo "0:0")
+        local avg
+        avg=$(echo "$current_avg" | cut -d: -f1)
+        local count
+        count=$(echo "$current_avg" | cut -d: -f2)
         
         local stars=""
         for i in $(seq 1 5); do

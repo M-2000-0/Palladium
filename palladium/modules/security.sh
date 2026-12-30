@@ -58,7 +58,7 @@ security_menu() {
     echo -e "  ${BOLD}[10]${NC} ${YELLOW}Harden${NC}            Apply hardening (defaults, perms, local-only)"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) secrets_manager ;;
         2) password_audit ;;
@@ -85,9 +85,11 @@ secrets_manager() {
     if [ ! -f "$SECRETS_FILE" ]; then
         echo -e "  ${YELLOW}No vault found. Let's create one.${NC}"
         echo ""
-        local master=$(prompt_password "  Create master password")
+        local master
+        master=$(prompt_password "  Create master password")
         [ -z "$master" ] && return
-    local tmp=$(make_secure_temp)
+    local tmp
+    tmp=$(make_secure_temp)
     echo "# Palladium Secrets Vault" > "$tmp"
     encrypt_secrets "$master" "$tmp" "$SECRETS_FILE"
     secure_shred "$tmp"
@@ -102,7 +104,7 @@ secrets_manager() {
     echo -e "  ${BOLD}[4]${NC}  Delete secret"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) secrets_add ;;
         2) secrets_list ;;
@@ -113,12 +115,16 @@ secrets_manager() {
 }
 
 secrets_add() {
-    local master=$(prompt_password "  Master password")
-    local key=$(prompt_value "  Secret name (e.g. OPENAI_API_KEY)")
-    local value=$(prompt_password "  Secret value")
+    local master
+    master=$(prompt_password "  Master password")
+    local key
+    key=$(prompt_value "  Secret name (e.g. OPENAI_API_KEY)")
+    local value
+    value=$(prompt_password "  Secret value")
     [ -z "$key" ] || [ -z "$value" ] && return
 
-    local tmp=$(make_secure_temp)
+    local tmp
+    tmp=$(make_secure_temp)
     decrypt_secrets "$master" "$SECRETS_FILE" "$tmp" || { secure_shred "$tmp"; return; }
     echo "$key=$value" >> "$tmp"
     encrypt_secrets "$master" "$tmp" "$SECRETS_FILE"
@@ -128,11 +134,14 @@ secrets_add() {
 }
 
 secrets_list() {
-    local master=$(prompt_password "  Master password")
-    local tmp=$(make_secure_temp)
+    local master
+    master=$(prompt_password "  Master password")
+    local tmp
+    tmp=$(make_secure_temp)
     decrypt_secrets "$master" "$SECRETS_FILE" "$tmp" || { secure_shred "$tmp"; return; }
     grep -v "^#" "$tmp" 2>/dev/null | while IFS= read -r line; do
-        local key=$(echo "$line" | cut -d= -f1)
+        local key
+        key=$(echo "$line" | cut -d= -f1)
         echo -e "  ${GREEN}$key${NC}"
     done
     secure_shred "$tmp"
@@ -140,11 +149,15 @@ secrets_list() {
 }
 
 secrets_get() {
-    local master=$(prompt_password "  Master password")
-    local key=$(prompt_value "  Secret name")
-    local tmp=$(make_secure_temp)
+    local master
+    master=$(prompt_password "  Master password")
+    local key
+    key=$(prompt_value "  Secret name")
+    local tmp
+    tmp=$(make_secure_temp)
     decrypt_secrets "$master" "$SECRETS_FILE" "$tmp" || { secure_shred "$tmp"; return; }
-    local value=$(grep "^$key=" "$tmp" 2>/dev/null | cut -d= -f2-)
+    local value
+    value=$(grep "^$key=" "$tmp" 2>/dev/null | cut -d= -f2-)
     secure_shred "$tmp"
     if [ -n "$value" ]; then
         echo -e "  ${GREEN}$key${NC} = ${DIM}$value${NC}"
@@ -155,9 +168,12 @@ secrets_get() {
 }
 
 secrets_delete() {
-    local master=$(prompt_password "  Master password")
-    local key=$(prompt_value "  Secret name to delete")
-    local tmp=$(make_secure_temp)
+    local master
+    master=$(prompt_password "  Master password")
+    local key
+    key=$(prompt_value "  Secret name to delete")
+    local tmp
+    tmp=$(make_secure_temp)
     decrypt_secrets "$master" "$SECRETS_FILE" "$tmp" || { secure_shred "$tmp"; return; }
     grep -v "^$key=" "$tmp" > "${tmp}.new" 2>/dev/null || true
     encrypt_secrets "$master" "${tmp}.new" "$SECRETS_FILE"
@@ -180,7 +196,8 @@ password_audit() {
 
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
 
         if [ -f "$svc_dir/.env" ]; then
             if grep -q "changeme" "$svc_dir/.env" 2>/dev/null; then
@@ -202,9 +219,11 @@ password_audit() {
     echo -e "${SILVER}Checking exposed ports...${NC}"
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         [ -f "$svc_dir/.port" ] || continue
-        local port=$(cat "$svc_dir/.port")
+        local port
+        port=$(cat "$svc_dir/.port")
 
         # Check if port is accessible from all interfaces
         if port_exposed "$port"; then
@@ -245,11 +264,13 @@ firewall_setup() {
     echo -e "  ${BOLD}[4]${NC}  Disable firewall"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) sudo ufw allow ssh && sudo ufw enable && echo -e "${GREEN}Firewall enabled.${NC}" ;;
-        2) local port=$(prompt_value "  Port to allow"); sudo ufw allow "$port" && echo -e "${GREEN}Port $port allowed.${NC}" ;;
-        3) local port=$(prompt_value "  Port to deny"); sudo ufw deny "$port" && echo -e "${GREEN}Port $port denied.${NC}" ;;
+        2) local port
+           port=$(prompt_value "  Port to allow"); sudo ufw allow "$port" && echo -e "${GREEN}Port $port allowed.${NC}" ;;
+        3) local port
+           port=$(prompt_value "  Port to deny"); sudo ufw deny "$port" && echo -e "${GREEN}Port $port denied.${NC}" ;;
         4) sudo ufw disable && echo -e "${YELLOW}Firewall disabled.${NC}" ;;
         0) return ;;
     esac
@@ -263,8 +284,10 @@ https_setup() {
     echo -e "  ${DIM}Generate self-signed SSL certificates for local use.${NC}"
     echo ""
 
-    local domain=$(prompt_value "  Domain/hostname (or 'localhost')")
-    local port=$(prompt_value "  Port for HTTPS" "443")
+    local domain
+    domain=$(prompt_value "  Domain/hostname (or 'localhost')")
+    local port
+    port=$(prompt_value "  Port for HTTPS" "443")
 
     local cert_dir="$DATA_DIR/certs"
     mkdir -p "$cert_dir"
@@ -324,7 +347,8 @@ security_scan() {
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
         [ -f "$svc_dir/.port" ] || continue
-        local port=$(cat "$svc_dir/.port")
+        local port
+        port=$(cat "$svc_dir/.port")
         if port_exposed "$port"; then
             ((open_count++))
         fi
@@ -371,7 +395,7 @@ secrets_menu() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Delete secret${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) secrets_add ;;
         2) secrets_list ;;
@@ -390,10 +414,11 @@ generate_https_certs() {
     echo -e "  ${BOLD}[2]${NC}  ${GREEN}Let's Encrypt${NC} (certbot)"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1)
-            local domain=$(prompt_value "  Domain or IP")
+            local domain
+            domain=$(prompt_value "  Domain or IP")
             [ -z "$domain" ] && return
 
             local cert_dir="$DATA_DIR/certs"
@@ -418,8 +443,10 @@ generate_https_certs() {
                 echo -e "${RED}certbot not installed.${NC}"
                 echo -e "${YELLOW}Install: sudo apt install -y certbot${NC}"
             else
-                local email=$(prompt_value "  Email for Let's Encrypt")
-                local domain=$(prompt_value "  Domain name")
+                local email
+                email=$(prompt_value "  Email for Let's Encrypt")
+                local domain
+                domain=$(prompt_value "  Domain name")
                 [ -z "$email" ] || [ -z "$domain" ] && return
                 echo -e "${YELLOW}Running certbot...${NC}"
                 sudo certbot certonly --standalone --non-interactive --agree-tos \
@@ -452,7 +479,7 @@ set_local_only() {
     sed_inplace 's/^\(\s*-\s*\)"\([0-9]\+\):\([0-9]\+\)"/\1"127.0.0.1:\2:\3"/g' "$compose"
 
     echo -e "${YELLOW}  Recreating $svc bound to localhost only...${NC}"
-    cd "$d"
+    cd "$d" || return 1
     docker compose down 2>/dev/null || docker-compose down 2>/dev/null
     docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null
 
@@ -466,12 +493,13 @@ security_harden() {
     echo -e "${SILVER}${BOLD}  ═══ Security Hardening ═══${NC}"
     echo ""
 
-    local issues=0
+    local issue_count=0
 
     echo -e "${SILVER}[1/3]${NC} Scanning for default passwords..."
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         local found=false
         if [ -f "$svc_dir/.env" ] && grep -qi "changeme\|password=.*1234" "$svc_dir/.env" 2>/dev/null; then
             found=true
@@ -481,7 +509,7 @@ security_harden() {
         fi
         if $found; then
             echo -e "  ${RED}  ✗ $name${NC} uses a default/weak password"
-            ((issues++))
+            ((issue_count++))
         else
             echo -e "  ${GREEN}  ✓ $name${NC}"
         fi
@@ -503,9 +531,11 @@ security_harden() {
     local exposed=()
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         [ -f "$svc_dir/.port" ] || continue
-        local port=$(cat "$svc_dir/.port")
+        local port
+        port=$(cat "$svc_dir/.port")
         if port_exposed "$port"; then
             exposed+=("$name")
             echo -e "  ${YELLOW}  • $name${NC} is reachable from the network (port $port)"
@@ -525,14 +555,14 @@ security_harden() {
 
     echo ""
     echo -e "${SILVER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-    if [ $issues -eq 0 ]; then
+    if [ "$issue_count" -eq 0 ]; then
         echo -e "  ${GREEN}Hardening complete - no weak passwords found.${NC}"
     else
         echo -e "  ${RED}Change the weak password(s) found above.${NC}"
         echo -e "  ${DIM}Tip: uninstall + reinstall the service to generate fresh credentials.${NC}"
     fi
     echo -e "${SILVER}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-    audit_log "HARDEN" "Hardening scan complete; $issues issue(s)" "INFO"
+    audit_log "HARDEN" "Hardening scan complete; $issue_count issue(s)" "INFO"
     press_enter
 }
 
@@ -562,18 +592,20 @@ security_2fa() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Disable 2FA${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     local totp_file="$DATA_DIR/.totp"
     
     case $choice in
         1)
             echo -e "${DIM}Generating TOTP secret...${NC}"
-            local secret=$(head -c 20 /dev/urandom | base32 | tr -d '=' | tr '[:lower:]' '[:upper:]')
+            local secret
+            secret=$(head -c 20 /dev/urandom | base32 | tr -d '=' | tr '[:lower:]' '[:upper:]')
             echo "TOTP_SECRET=$secret" > "$totp_file"
             chmod 600 "$totp_file"
             
-            local label="Palladium:$(hostname)"
+            local label
+            label="Palladium:$(hostname)"
             local uri="otpauth://totp/$label?secret=$secret&issuer=Palladium"
             
             echo -e "${GREEN}2FA Enabled!${NC}"
@@ -596,7 +628,8 @@ security_2fa() {
         2)
             [ -f "$totp_file" ] || { echo -e "${RED}2FA not enabled${NC}"; press_enter; return; }
             source "$totp_file"
-            local label="Palladium:$(hostname)"
+            local label
+            label="Palladium:$(hostname)"
             local uri="otpauth://totp/$label?secret=$TOTP_SECRET&issuer=Palladium"
             if command -v qrencode &>/dev/null; then
                 qrencode -t ANSIUTF8 "$uri"
@@ -607,8 +640,10 @@ security_2fa() {
         3)
             [ -f "$totp_file" ] || { echo -e "${RED}2FA not enabled${NC}"; press_enter; return; }
             source "$totp_file"
-            local code=$(prompt_value "  Enter 6-digit code")
-            local expected=$(oathtool --base32 --totp "$TOTP_SECRET")
+            local code
+            code=$(prompt_value "  Enter 6-digit code")
+            local expected
+            expected=$(oathtool --base32 --totp "$TOTP_SECRET")
             if [ "$code" = "$expected" ]; then
                 echo -e "${GREEN}Code valid!${NC}"
                 audit_log "2FA_VERIFY" "TOTP verification successful" "SUCCESS"
@@ -639,13 +674,14 @@ security_audit_log() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Clear log${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     case $choice in
         1) tail -50 "$AUDIT_LOG" ;;
         2) grep "FAILURE" "$AUDIT_LOG" | tail -20 ;;
         3)
-            local event=$(prompt_value "  Event type (e.g. 2FA_VERIFY, LOGIN, SECRET_ACCESS)")
+            local event
+            event=$(prompt_value "  Event type (e.g. 2FA_VERIFY, LOGIN, SECRET_ACCESS)")
             grep "$event" "$AUDIT_LOG" | tail -20
             ;;
         4) > "$AUDIT_LOG"; echo -e "${GREEN}Log cleared${NC}" ;;
@@ -662,10 +698,12 @@ security_secrets_rotation() {
     
     [ -f "$SECRETS_FILE" ] || { echo -e "${RED}No vault found${NC}"; press_enter; return; }
     
-    local master=$(prompt_password "  Master password")
+    local master
+    master=$(prompt_password "  Master password")
     [ -z "$master" ] && return
     
-    local tmp=$(make_secure_temp)
+    local tmp
+    tmp=$(make_secure_temp)
     if ! decrypt_secrets "$master" "$SECRETS_FILE" "$tmp"; then
         echo -e "${RED}Wrong password${NC}"
         rm -f "$tmp"
@@ -680,7 +718,7 @@ security_secrets_rotation() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Set expiration on secret${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     case $choice in
         1)
@@ -688,10 +726,12 @@ security_secrets_rotation() {
             grep -v '^#' "$tmp" | while IFS='=' read -r key value; do
                 [ -z "$key" ] && continue
                 local age="unknown"
-                local created=$(grep "^# $key created:" "$tmp" 2>/dev/null | cut -d' ' -f3)
+                local created
+                created=$(grep "^# $key created:" "$tmp" 2>/dev/null | cut -d' ' -f3)
                 [ -n "$created" ] && age=$(date -d "$created" +%s 2>/dev/null || echo "unknown")
                 if [ "$age" != "unknown" ]; then
-                    local days=$(( ($(date +%s) - age) / 86400 ))
+                    local days
+                    days=$(( ($(date +%s) - age) / 86400 ))
                     echo -e "  ${GREEN}$key${NC} - created $created (${days} days ago)"
                 else
                     echo -e "  ${GREEN}$key${NC} - no age info"
@@ -699,9 +739,11 @@ security_secrets_rotation() {
             done
             ;;
         2)
-            local key=$(prompt_value "  Secret name to rotate")
+            local key
+            key=$(prompt_value "  Secret name to rotate")
             grep -q "^$key=" "$tmp" || { echo -e "${RED}Not found${NC}"; rm -f "$tmp"; press_enter; return; }
-            local new_val=$(prompt_password "  New value for $key")
+            local new_val
+            new_val=$(prompt_password "  New value for $key")
             sed_inplace "/^$key=/d" "$tmp"
             echo "$key=$new_val" >> "$tmp"
             echo "# $key created: $(date -I)" >> "$tmp"
@@ -710,17 +752,23 @@ security_secrets_rotation() {
             audit_log "SECRET_ROTATED" "Rotated $key" "SUCCESS"
             ;;
         3)
-            local days=$(prompt_value "  Rotate secrets older than (days)" "90")
-            local now=$(date +%s)
+            local days
+            days=$(prompt_value "  Rotate secrets older than (days)" "90")
+            local now
+            now=$(date +%s)
             local rotated=0
             while IFS='=' read -r key value; do
                 [ -z "$key" ] && continue
-                local created=$(grep "^# $key created:" "$tmp" 2>/dev/null | cut -d' ' -f3)
+                local created
+                created=$(grep "^# $key created:" "$tmp" 2>/dev/null | cut -d' ' -f3)
                 [ -z "$created" ] && continue
-                local age_sec=$(date -d "$created" +%s 2>/dev/null || echo 0)
-                local age_days=$(( (now - age_sec) / 86400 ))
+                local age_sec
+                age_sec=$(date -d "$created" +%s 2>/dev/null || echo 0)
+                local age_days
+                age_days=$(( (now - age_sec) / 86400 ))
                 if [ $age_days -gt $days ]; then
-                    local new_val=$(prompt_password "  New value for $key (current age: ${age_days}d)")
+                    local new_val
+                    new_val=$(prompt_password "  New value for $key (current age: ${age_days}d)")
                     sed_inplace "/^$key=/d" "$tmp"
                     echo "$key=$new_val" >> "$tmp"
                     echo "# $key created: $(date -I)" >> "$tmp"
@@ -730,10 +778,13 @@ security_secrets_rotation() {
             [ $rotated -gt 0 ] && { encrypt_secrets "$master" "$tmp" "$SECRETS_FILE"; echo -e "${GREEN}Rotated $rotated secrets${NC}"; audit_log "SECRET_BULK_ROTATE" "Rotated $rotated secrets" "SUCCESS"; }
             ;;
         4)
-            local key=$(prompt_value "  Secret name")
+            local key
+            key=$(prompt_value "  Secret name")
             grep -q "^$key=" "$tmp" || { echo -e "${RED}Not found${NC}"; rm -f "$tmp"; press_enter; return; }
-            local days=$(prompt_value "  Expires in (days)" "90")
-            local expiry=$(date -d "+$days days" -I)
+            local days
+            days=$(prompt_value "  Expires in (days)" "90")
+            local expiry
+            expiry=$(date -d "+$days days" -I)
             echo "# $key expires: $expiry" >> "$tmp"
             encrypt_secrets "$master" "$tmp" "$SECRETS_FILE"
             echo -e "${GREEN}Expiration set for $key: $expiry${NC}"
@@ -758,7 +809,7 @@ security_cis_docker_bench() {
         return
     fi
     
-    local issues=0
+    local issue_count=0
     local warnings=0
     
     # 1.1 Host configuration
@@ -775,7 +826,8 @@ security_cis_docker_bench() {
     
     # 1.1.2 - Use updated Docker
     echo -n "  1.1.2 Docker version up to date: "
-    local docker_version=$(docker version --format '{{.Server.Version}}' 2>/dev/null)
+    local docker_version
+    docker_version=$(docker version --format '{{.Server.Version}}' 2>/dev/null)
     echo -e "${GREEN}$docker_version${NC}"
     
     # 1.2 - Docker daemon configuration
@@ -818,14 +870,15 @@ security_cis_docker_bench() {
         fi
     else
         echo -e "  1.2.1 daemon.json exists: ${RED}NO${NC} (using defaults)"
-        ((issues++))
+        ((issue_count++))
     fi
     
     # 1.3 - Docker daemon file permissions
     echo -e "${BOLD}1.3 File Permissions:${NC}"
     for file in /var/run/docker.sock /etc/docker/daemon.json; do
         if [ -e "$file" ]; then
-            local perms=$(stat -c "%a %U:%G" "$file")
+            local perms
+            perms=$(stat -c "%a %U:%G" "$file")
             echo -n "  $file: "
             if [[ "$perms" == "660 root:docker"* ]] || [[ "$perms" == "600 root:root"* ]]; then
                 echo -e "${GREEN}$perms${NC}"
@@ -841,17 +894,19 @@ security_cis_docker_bench() {
     
     # Check for privileged containers
     echo -n "  2.1 No privileged containers: "
-    local priv=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.Privileged}} {{.Name}}' 2>/dev/null | grep "^true" | wc -l)
+    local priv
+    priv=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.Privileged}} {{.Name}}' 2>/dev/null | grep "^true" | wc -l)
     if [ "$priv" -eq 0 ]; then
         echo -e "${GREEN}PASS${NC}"
     else
         echo -e "${RED}$priv privileged container(s) running${NC}"
-        ((issues++))
+        ((issue_count++))
     fi
     
     # Check for host network mode
     echo -n "  2.2 No host network mode: "
-    local hostnet=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.NetworkMode}} {{.Name}}' 2>/dev/null | grep "^host" | wc -l)
+    local hostnet
+    hostnet=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.NetworkMode}} {{.Name}}' 2>/dev/null | grep "^host" | wc -l)
     if [ "$hostnet" -eq 0 ]; then
         echo -e "${GREEN}PASS${NC}"
     else
@@ -861,7 +916,8 @@ security_cis_docker_bench() {
     
     # Check for host pid mode
     echo -n "  2.3 No host PID mode: "
-    local hostpid=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.PidMode}} {{.Name}}' 2>/dev/null | grep "^host" | wc -l)
+    local hostpid
+    hostpid=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.PidMode}} {{.Name}}' 2>/dev/null | grep "^host" | wc -l)
     if [ "$hostpid" -eq 0 ]; then
         echo -e "${GREEN}PASS${NC}"
     else
@@ -871,7 +927,8 @@ security_cis_docker_bench() {
     
     # Check for host ipc mode
     echo -n "  2.4 No host IPC mode: "
-    local hostipc=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.IpcMode}} {{.Name}}' 2>/dev/null | grep "^host" | wc -l)
+    local hostipc
+    hostipc=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.IpcMode}} {{.Name}}' 2>/dev/null | grep "^host" | wc -l)
     if [ "$hostipc" -eq 0 ]; then
         echo -e "${GREEN}PASS${NC}"
     else
@@ -881,7 +938,8 @@ security_cis_docker_bench() {
     
     # Check for capabilities
     echo -n "  2.5 Minimal capabilities: "
-    local caps=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.CapAdd}} {{.Name}}' 2>/dev/null | grep -v "^<no value>" | wc -l)
+    local caps
+    caps=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.CapAdd}} {{.Name}}' 2>/dev/null | grep -v "^<no value>" | wc -l)
     if [ "$caps" -eq 0 ]; then
         echo -e "${GREEN}PASS${NC}"
     else
@@ -891,7 +949,8 @@ security_cis_docker_bench() {
     
     # Check for read-only root filesystem
     echo -n "  2.6 Read-only root filesystem: "
-    local ro=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.ReadonlyRootfs}} {{.Name}}' 2>/dev/null | grep "^false" | wc -l)
+    local ro
+    ro=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.HostConfig.ReadonlyRootfs}} {{.Name}}' 2>/dev/null | grep "^false" | wc -l)
     if [ "$ro" -eq 0 ]; then
         echo -e "${GREEN}PASS${NC}"
     else
@@ -901,7 +960,8 @@ security_cis_docker_bench() {
     
     # Check for user namespace
     echo -n "  2.7 Non-root user: "
-    local root=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.Config.User}} {{.Name}}' 2>/dev/null | grep -E "^( |root)" | wc -l)
+    local root
+    root=$(docker ps --format '{{.Names}}' | xargs -I {} docker inspect {} --format '{{.Config.User}} {{.Name}}' 2>/dev/null | grep -E "^( |root)" | wc -l)
     if [ "$root" -eq 0 ]; then
         echo -e "${GREEN}PASS${NC}"
     else
@@ -914,17 +974,19 @@ security_cis_docker_bench() {
     
     # Check for HEALTHCHECK
     echo -n "  4.1 HEALTHCHECK defined: "
-    local no_health=$(docker images --format '{{.Repository}}:{{.Tag}}' | xargs -I {} docker inspect {} --format '{{.Config.Healthcheck}} {{.RepoTags}}' 2>/dev/null | grep "^<nil>" | wc -l)
-    local total=$(docker images --format '{{.Repository}}:{{.Tag}}' | wc -l)
+    local no_health
+    no_health=$(docker images --format '{{.Repository}}:{{.Tag}}' | xargs -I {} docker inspect {} --format '{{.Config.Healthcheck}} {{.RepoTags}}' 2>/dev/null | grep "^<nil>" | wc -l)
+    local total
+    total=$(docker images --format '{{.Repository}}:{{.Tag}}' | wc -l)
     echo -e "${GREEN}$((total - no_health))/$total${NC} images have healthchecks"
     
     # Summary
     echo ""
     echo -e "${BOLD}Summary:${NC}"
-    echo -e "  Issues: ${RED}$issues${NC}"
+    echo -e "  Issues: ${RED}$issue_count${NC}"
     echo -e "  Warnings: ${YELLOW}$warnings${NC}"
     echo -e "  ${DIM}Run 'docker bench security' for full CIS benchmark${NC}"
     
-    audit_log "CIS_DOCKER_BENCH" "Issues: $issues, Warnings: $warnings" "INFO"
+    audit_log "CIS_DOCKER_BENCH" "Issues: $issue_count, Warnings: $warnings" "INFO"
     press_enter
 }

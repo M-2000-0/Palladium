@@ -16,7 +16,7 @@ monitor_menu() {
     echo -e "  ${BOLD}[6]${NC}  ${GREEN}Watch service${NC}       Alert + recovery guidance"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) resource_usage ;;
         2) service_uptime ;;
@@ -48,7 +48,8 @@ monitor_health_check() {
     local down=0
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         local port=""
         [ -f "$svc_dir/.port" ] && port=$(cat "$svc_dir/.port")
 
@@ -91,14 +92,15 @@ monitor_watch() {
         local i=1
         for svc_dir in "$INSTALLED_DIR"/*/; do
             [ -d "$svc_dir" ] || continue
-            local name=$(basename "$svc_dir")
+            local name
+            name=$(basename "$svc_dir")
             services+=("$name")
             echo -e "  ${BOLD}[$i]${NC}  $name"
             ((i++))
         done
         [ ${#services[@]} -eq 0 ] && { echo -e "  ${DIM}No services.${NC}"; press_enter; return; }
         echo ""
-        read -p "  Service to watch: " choice
+        read -r -p "  Service to watch: " choice
         svc="${services[$((choice-1))]}"
     fi
 
@@ -145,7 +147,8 @@ resource_usage() {
 
     # CPU
     echo -e "${SILVER}CPU:${NC}"
-    local cpu_usage=$(top -bn1 2>/dev/null | grep "Cpu(s)" | awk '{print $2}' || echo "N/A")
+    local cpu_usage
+    cpu_usage=$(top -bn1 2>/dev/null | grep "Cpu(s)" | awk '{print $2}' || echo "N/A")
     echo -e "  Usage: ${BOLD}${cpu_usage}%${NC}"
     echo ""
 
@@ -177,7 +180,8 @@ service_uptime() {
 
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         local port=""
         [ -f "$svc_dir/.port" ] && port=":$(cat "$svc_dir/.port")"
 
@@ -187,11 +191,16 @@ service_uptime() {
             status="${GREEN}running${NC}"
             uptime=$(docker inspect --format '{{.State.StartedAt}}' "$name" 2>/dev/null)
             if [ -n "$uptime" ]; then
-                local start_epoch=$(date -d "$uptime" +%s 2>/dev/null || echo 0)
-                local now_epoch=$(date +%s)
-                local diff=$((now_epoch - start_epoch))
-                local hours=$((diff / 3600))
-                local mins=$(( (diff % 3600) / 60 ))
+                local start_epoch
+                start_epoch=$(date -d "$uptime" +%s 2>/dev/null || echo 0)
+                local now_epoch
+                now_epoch=$(date +%s)
+                local diff
+                diff=$((now_epoch - start_epoch))
+                local hours
+                hours=$((diff / 3600))
+                local mins
+                mins=$(( (diff % 3600) / 60 ))
                 uptime=" (${hours}h ${mins}m)"
             fi
         fi
@@ -201,14 +210,16 @@ service_uptime() {
 
     echo ""
     # Save status snapshot
-    local snapshot_file="$MONITOR_DIR/status_$(date +%Y%m%d_%H%M%S).log"
+    local snapshot_file
+    snapshot_file="$MONITOR_DIR/status_$(date +%Y%m%d_%H%M%S).log"
     {
         echo "=== Palladium Status Snapshot ==="
         echo "Date: $(date)"
         echo ""
         for svc_dir in "$INSTALLED_DIR"/*/; do
             [ -d "$svc_dir" ] || continue
-            local name=$(basename "$svc_dir")
+            local name
+            name=$(basename "$svc_dir")
             local status="stopped"
             docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$" && status="running"
             echo "$name: $status"
@@ -233,7 +244,8 @@ live_monitor() {
         echo ""
 
         # System resources
-        local cpu=$(top -bn1 2>/dev/null | grep "Cpu(s)" | awk '{print $2}' || echo "0")
+        local cpu
+        cpu=$(top -bn1 2>/dev/null | grep "Cpu(s)" | awk '{print $2}' || echo "0")
         echo -e "  CPU: ${BOLD}${cpu}%${NC}"
         free -h 2>/dev/null | awk 'NR==2{printf "  RAM: %s / %s\n", $3, $2}'
         df -h 2>/dev/null | awk 'NR==2{printf "  Disk: %s / %s (%s)\n", $3, $2, $5}'
@@ -243,7 +255,8 @@ live_monitor() {
         echo -e "  ${SILVER}Services:${NC}"
         for svc_dir in "$INSTALLED_DIR"/*/; do
             [ -d "$svc_dir" ] || continue
-            local name=$(basename "$svc_dir")
+            local name
+            name=$(basename "$svc_dir")
             if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
                 echo -e "  ${GREEN}  ●${NC} $name"
             else
@@ -273,7 +286,8 @@ set_limits() {
     local i=1
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         services+=("$name")
         echo -e "  ${BOLD}[$i]${NC}  $name"
         ((i++))
@@ -283,14 +297,17 @@ set_limits() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service: " choice
+    read -r -p "  Select service: " choice
     [ "$choice" = "0" ] && return
 
-    local selected="${services[$((choice-1))]}"
+    local selected
+    selected="${services[$((choice-1))]}"
     echo ""
 
-    local cpu_limit=$(prompt_value "  CPU limit (e.g. 0.5 = half core, 2 = 2 cores)" "0")
-    local mem_limit=$(prompt_value "  Memory limit (e.g. 512m, 1g)" "0")
+    local cpu_limit
+    cpu_limit=$(prompt_value "  CPU limit (e.g. 0.5 = half core, 2 = 2 cores)" "0")
+    local mem_limit
+    mem_limit=$(prompt_value "  Memory limit (e.g. 512m, 1g)" "0")
 
     local target="$INSTALLED_DIR/$selected"
     [ ! -f "$target/docker-compose.yml" ] && { echo -e "${RED}Not found.${NC}"; press_enter; return; }
@@ -330,7 +347,8 @@ set_service_limits() {
     local i=1
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             services+=("$name")
             echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC} ${DIM}(running)${NC}"
@@ -342,14 +360,17 @@ set_service_limits() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service: " choice
+    read -r -p "  Select service: " choice
     [ "$choice" = "0" ] && return
 
-    local selected="${services[$((choice-1))]}"
+    local selected
+    selected="${services[$((choice-1))]}"
     echo ""
 
-    local cpu_limit=$(prompt_value "  CPU limit (e.g. 0.5, 2.0)" "0")
-    local mem_limit=$(prompt_value "  Memory limit (e.g. 512m, 1g)" "0")
+    local cpu_limit
+    cpu_limit=$(prompt_value "  CPU limit (e.g. 0.5, 2.0)" "0")
+    local mem_limit
+    mem_limit=$(prompt_value "  Memory limit (e.g. 512m, 1g)" "0")
 
     echo ""
     if [ "$cpu_limit" != "0" ] || [ "$mem_limit" != "0" ]; then

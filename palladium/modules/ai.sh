@@ -17,7 +17,7 @@ ai_menu() {
     echo -e "  ${BOLD}[5]${NC}  ${GREEN}Custom AI Tool${NC}     Install any AI Docker image"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) ai_local_llm ;;
         2) ai_api_connector ;;
@@ -39,7 +39,8 @@ ai_local_llm() {
     local ollama_running=false
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if echo "$name" | grep -qi "ollama"; then
             if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "$name"; then
                 ollama_running=true
@@ -56,7 +57,7 @@ ai_local_llm() {
         echo -e "  ${BOLD}[4]${NC}  Stop Ollama"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         case $choice in
             1) ai_pull_model ;;
             2) ai_list_models ;;
@@ -76,7 +77,7 @@ ai_local_llm() {
     echo -e "  ${BOLD}[5]${NC}  ${GREEN}Custom${NC}   - Enter model name"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select model size: " choice
+    read -r -p "  Select model size: " choice
 
     local model=""
     case $choice in
@@ -119,7 +120,7 @@ port=11434
 EOF
 
     echo -e "${YELLOW}Pulling Ollama...${NC}"
-    cd "$target"
+    cd "$target" || return 1
     pull_image_with_fallback "ollama/ollama:latest" "" "$target/docker-compose.yml" || {
         show_install_error "ollama" "Could not pull image"
         press_enter; return
@@ -155,7 +156,8 @@ EOF
 }
 
 ai_pull_model() {
-    local model=$(prompt_value "  Model to pull (e.g. codellama, phi2, mistral)")
+    local model
+    model=$(prompt_value "  Model to pull (e.g. codellama, phi2, mistral)")
     [ -z "$model" ] && return
     echo -e "${YELLOW}Pulling $model...${NC}"
     docker exec ollama ollama pull "$model" 2>/dev/null
@@ -196,7 +198,7 @@ ai_api_connector() {
     echo -e "  ${BOLD}[10]${NC} ${GREEN}ElevenLabs${NC}  Text-to-speech and voice AI"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select provider: " choice
+    read -r -p "  Select provider: " choice
     case $choice in
         1) ai_setup_connector "openai" "OpenAI" "https://api.openai.com/v1" ;;
         2) ai_setup_connector "anthropic" "Anthropic" "https://api.anthropic.com" ;;
@@ -221,7 +223,8 @@ ai_setup_connector() {
     echo -e "${SILVER}${BOLD}  ═══ $name Connector ═══${NC}"
     echo ""
 
-    local api_key=$(prompt_password "  API key")
+    local api_key
+    api_key=$(prompt_password "  API key")
     [ -z "$api_key" ] && { echo -e "${YELLOW}Cancelled.${NC}"; press_enter; return; }
 
     if [ "$id" = "custom" ]; then
@@ -241,9 +244,11 @@ EOF
     if [ -f "$DATA_DIR/.secrets" ] && command -v openssl &>/dev/null; then
         if confirm "  Also store in encrypted vault?" "y"; then
             local vault_key="${name^^}_API_KEY"
-            local master=$(prompt_password "  Vault master password")
+            local master
+            master=$(prompt_password "  Vault master password")
             if [ -n "$master" ]; then
-                local tmp=$(mktemp "${TMPDIR:-/tmp}/palladium_vault.XXXXXX")
+                local tmp
+                tmp=$(mktemp "${TMPDIR:-/tmp}/palladium_vault.XXXXXX")
                 chmod 600 "$tmp"
                 if printf '%s' "$master" | openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -d -pass stdin -in "$DATA_DIR/.secrets" -out "$tmp" 2>/dev/null; then
                     echo "$vault_key=$api_key" >> "$tmp"
@@ -278,7 +283,7 @@ ai_rag_pipeline() {
     echo -e "  ${BOLD}[3]${NC}  ${GREEN}Full RAG${NC}       Vector DB + embeddings + LLM"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) marketplace_install_tool "chromadb" "chromadb/chroma:latest" "8000" ;;
         2) marketplace_install_tool "qdrant" "qdrant/qdrant:latest" "6333" ;;
@@ -324,7 +329,7 @@ ai_agent() {
     echo -e "  ${BOLD}[3]${NC}  ${GREEN}Dify${NC}         AI app development platform"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) marketplace_install_tool "langflow" "langflow/langflow:latest" "7860" ;;
         2) marketplace_install_tool "flowise" "flowiseai/flowise:latest" "3000" ;;
@@ -396,11 +401,12 @@ ai_setup_apps() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service: " choice
+    read -r -p "  Select service: " choice
 
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#apps[@]}" ]; then
-        local entry="${apps[$((choice-1))]}"
+        local entry
+        entry="${apps[$((choice-1))]}"
         IFS='|' read -r cat name image port desc <<< "$entry"
         marketplace_custom_install "$name" "$image" "$port"
     fi
@@ -431,28 +437,33 @@ ai_ollama_models() {
     echo -e "  ${BOLD}[6]${NC}  ${GREEN}Run model (interactive)${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     case $choice in
         1) docker exec ollama ollama list ;;
         2) 
-            local model=$(prompt_value "  Model name (e.g. codellama, phi3, llama3, mistral, qwen2)")
+            local model
+            model=$(prompt_value "  Model name (e.g. codellama, phi3, llama3, mistral, qwen2)")
             [ -n "$model" ] && docker exec ollama ollama pull "$model"
             ;;
         3) 
-            local model=$(prompt_value "  Model to remove")
+            local model
+            model=$(prompt_value "  Model to remove")
             [ -n "$model" ] && docker exec ollama ollama rm "$model"
             ;;
         4) 
-            local model=$(prompt_value "  Model name")
+            local model
+            model=$(prompt_value "  Model name")
             [ -n "$model" ] && docker exec ollama ollama show "$model"
             ;;
         5)
-            local query=$(prompt_value "  Search term")
+            local query
+            query=$(prompt_value "  Search term")
             curl -s "https://ollama.com/search?q=$query" | grep -oE 'href="/library/[^"]+"' | head -10 | sed 's/href="\/library\///;s/"//' | while read m; do echo "  $m"; done
             ;;
         6)
-            local model=$(prompt_value "  Model to run")
+            local model
+            model=$(prompt_value "  Model to run")
             [ -n "$model" ] && docker exec -it ollama ollama run "$model"
             ;;
         0) return ;;
@@ -473,21 +484,27 @@ ai_rag_builder() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Delete pipeline${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     local rag_dir="$DATA_DIR/rag"
     mkdir -p "$rag_dir"
     
     case $choice in
         1)
-            local name=$(prompt_value "  Pipeline name (e.g. docs-qa)")
+            local name
+            name=$(prompt_value "  Pipeline name (e.g. docs-qa)")
             [[ "$name" =~ ^[a-z0-9-]+$ ]] || { echo -e "${RED}Invalid name${NC}"; press_enter; return; }
             
-            local embed_model=$(prompt_value "  Embedding model" "nomic-embed-text")
-            local llm_model=$(prompt_value "  LLM model" "mistral")
-            local chunk_size=$(prompt_value "  Chunk size" "500")
-            local chunk_overlap=$(prompt_value "  Chunk overlap" "50")
-            local vector_db=$(prompt_value "  Vector DB (chromadb/qdrant)" "chromadb")
+            local embed_model
+            embed_model=$(prompt_value "  Embedding model" "nomic-embed-text")
+            local llm_model
+            llm_model=$(prompt_value "  LLM model" "mistral")
+            local chunk_size
+            chunk_size=$(prompt_value "  Chunk size" "500")
+            local chunk_overlap
+            chunk_overlap=$(prompt_value "  Chunk overlap" "50")
+            local vector_db
+            vector_db=$(prompt_value "  Vector DB (chromadb/qdrant)" "chromadb")
             
             cat > "$rag_dir/$name.conf" << EOF
 name=$name
@@ -514,13 +531,16 @@ EOF
             done
             ;;
         3)
-            local name=$(prompt_value "  Pipeline name")
-            local query=$(prompt_value "  Question")
+            local name
+            name=$(prompt_value "  Pipeline name")
+            local query
+            query=$(prompt_value "  Question")
             [ -f "$rag_dir/$name.conf" ] || { echo -e "${RED}Not found${NC}"; press_enter; return; }
             source "$rag_dir/$name.conf"
             echo -e "${YELLOW}Querying $name...${NC}"
             # Use ollama for embedding + generation
-            local embedding=$(docker exec ollama ollama embeddings -m "$embed_model" -p "$query" 2>/dev/null | grep -oE '\[.*\]' | head -1)
+            local embedding
+            embedding=$(docker exec ollama ollama embeddings -m "$embed_model" -p "$query" 2>/dev/null | grep -oE '\[.*\]' | head -1)
             if [ -n "$embedding" ]; then
                 echo "Embedding generated. Vector search would happen here."
                 echo "Query sent to $llm_model with context."
@@ -529,7 +549,8 @@ EOF
             fi
             ;;
         4)
-            local name=$(prompt_value "  Pipeline name to delete")
+            local name
+            name=$(prompt_value "  Pipeline name to delete")
             [ -f "$rag_dir/$name.conf" ] && rm "$rag_dir/$name.conf" && echo -e "${GREEN}Deleted${NC}"
             ;;
         0) return ;;
@@ -552,22 +573,26 @@ ai_prompt_library() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Delete template${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     case $choice in
         1)
             echo -e "${SILVER}Templates:${NC}"
             for f in "$prompt_dir"/*.prompt; do
                 [ -f "$f" ] || continue
-                local name=$(basename "$f" .prompt)
-                local desc=$(head -1 "$f" | sed 's/^# //')
+                local name
+                name=$(basename "$f" .prompt)
+                local desc
+                desc=$(head -1 "$f" | sed 's/^# //')
                 echo -e "  ${GREEN}$name${NC} - $desc"
             done
             ;;
         2)
-            local name=$(prompt_value "  Template name (e.g. code-review)")
+            local name
+            name=$(prompt_value "  Template name (e.g. code-review)")
             [[ "$name" =~ ^[a-z0-9-]+$ ]] || { echo -e "${RED}Invalid name${NC}"; press_enter; return; }
-            local desc=$(prompt_value "  Description")
+            local desc
+            desc=$(prompt_value "  Description")
             echo "Enter template (use {{variable}} for placeholders). End with EOF on new line:"
             cat > "$prompt_dir/$name.prompt" << EOF
 # $desc
@@ -576,17 +601,22 @@ EOF
             echo -e "${GREEN}Template saved.${NC}"
             ;;
         3)
-            local name=$(prompt_value "  Template name")
+            local name
+            name=$(prompt_value "  Template name")
             [ -f "$prompt_dir/$name.prompt" ] || { echo -e "${RED}Not found${NC}"; press_enter; return; }
             cat "$prompt_dir/$name.prompt"
             echo ""
             echo "Fill in variables:"
-            local content=$(cat "$prompt_dir/$name.prompt")
-            local vars=$(echo "$content" | grep -oE '{{[^}]+}}' | sort -u)
+            local content
+            content=$(cat "$prompt_dir/$name.prompt")
+            local vars
+            vars=$(echo "$content" | grep -oE '{{[^}]+}}' | sort -u)
             local filled="$content"
             for var in $vars; do
-                local var_name=$(echo "$var" | sed 's/[{}]//g')
-                local value=$(prompt_value "  $var_name")
+                local var_name
+                var_name=$(echo "$var" | sed 's/[{}]//g')
+                local value
+                value=$(prompt_value "  $var_name")
                 filled=$(echo "$filled" | sed "s|$var|$value|g")
             done
             echo ""
@@ -594,7 +624,8 @@ EOF
             echo "$filled"
             ;;
         4)
-            local name=$(prompt_value "  Template name")
+            local name
+            name=$(prompt_value "  Template name")
             [ -f "$prompt_dir/$name.prompt" ] && rm "$prompt_dir/$name.prompt" && echo -e "${GREEN}Deleted${NC}"
             ;;
         0) return ;;

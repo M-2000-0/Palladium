@@ -32,7 +32,8 @@ server_dashboard() {
         echo ""
 
         # ── SYSTEM INFO ─────────────────────────────────────────
-        local hostname=$(hostname 2>/dev/null || echo "unknown")
+        local hostname
+        hostname=$(hostname 2>/dev/null || echo "unknown")
         local os
         os=$(detect_os 2>/dev/null || echo "unknown")
         local docker_status="\e[31mNot running\e[0m"
@@ -46,7 +47,8 @@ server_dashboard() {
         for svc_dir in "$INSTALLED_DIR"/*/; do
             [ -d "$svc_dir" ] || continue
             ((services_count++))
-            local name=$(basename "$svc_dir")
+            local name
+            name=$(basename "$svc_dir")
             if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$" 2>/dev/null; then
                 ((services_running++))
             fi
@@ -63,7 +65,8 @@ server_dashboard() {
         local index=1
         for svc_dir in "$INSTALLED_DIR"/*/; do
             [ -d "$svc_dir" ] || continue
-            local name=$(basename "$svc_dir")
+            local name
+            name=$(basename "$svc_dir")
             local status_icon="\e[31m●\e[0m"
             local status_text="\e[31mstopped\e[0m"
             local health="\e[2m—\e[0m"
@@ -156,7 +159,8 @@ server_dashboard() {
                 local any=0
                 for svc_dir in "$INSTALLED_DIR"/*/; do
                     [ -d "$svc_dir" ] || continue
-                    local name=$(basename "$svc_dir")
+                    local name
+                    name=$(basename "$svc_dir")
                     local port=""
                     [ -f "$svc_dir/.port" ] && port=$(cat "$svc_dir/.port")
                     local st
@@ -195,7 +199,8 @@ server_dashboard() {
                 for svc_dir in "$INSTALLED_DIR"/*/; do
                     [ -d "$svc_dir" ] || continue
                     if [ "$i" -eq "$num" ] 2>/dev/null; then
-                        local name=$(basename "$svc_dir")
+                        local name
+                        name=$(basename "$svc_dir")
                         echo ""
                         if [ -f "$svc_dir/.meta" ]; then
                             while IFS= read -r line; do
@@ -219,10 +224,12 @@ server_dashboard() {
                     echo -e "  ${YELLOW}Network info unavailable in this session.${NC}"
                     for svc_dir in "$INSTALLED_DIR"/*/; do
                         [ -d "$svc_dir" ] || continue
-                        local name=$(basename "$svc_dir")
+                        local name
+                        name=$(basename "$svc_dir")
                         local port_file="$svc_dir/.port"
                         if [ -f "$port_file" ]; then
-                            local port=$(cat "$port_file")
+                            local port
+                            port=$(cat "$port_file")
                             echo -e "  ${GREEN}$name${NC}: http://localhost:$port"
                         fi
                     done
@@ -237,7 +244,8 @@ server_dashboard() {
                 for svc_dir in "$INSTALLED_DIR"/*/; do
                     [ -d "$svc_dir" ] || continue
                     if [ "$i" -eq "$num" ] 2>/dev/null; then
-                        local name=$(basename "$svc_dir")
+                        local name
+                        name=$(basename "$svc_dir")
                         echo ""
                         svc_start "$name" 2>/dev/null || echo -e "${RED}  Failed to start $name${NC}"
                         press_enter
@@ -254,7 +262,8 @@ server_dashboard() {
                 for svc_dir in "$INSTALLED_DIR"/*/; do
                     [ -d "$svc_dir" ] || continue
                     if [ "$i" -eq "$num" ] 2>/dev/null; then
-                        local name=$(basename "$svc_dir")
+                        local name
+                        name=$(basename "$svc_dir")
                         echo ""
                         svc_stop "$name" 2>/dev/null || echo -e "${RED}  Failed to stop $name${NC}"
                         press_enter
@@ -270,7 +279,8 @@ server_dashboard() {
                 for svc_dir in "$INSTALLED_DIR"/*/; do
                     [ -d "$svc_dir" ] || continue
                     if [ "$i" -eq "$num" ] 2>/dev/null; then
-                        local name=$(basename "$svc_dir")
+                        local name
+                        name=$(basename "$svc_dir")
                         echo ""
                         svc_stop "$name" 2>/dev/null
                         svc_start "$name" 2>/dev/null || echo -e "${RED}  Failed to restart $name${NC}"
@@ -287,7 +297,8 @@ server_dashboard() {
                 for svc_dir in "$INSTALLED_DIR"/*/; do
                     [ -d "$svc_dir" ] || continue
                     if [ "$i" -eq "$num" ] 2>/dev/null; then
-                        local name=$(basename "$svc_dir")
+                        local name
+                        name=$(basename "$svc_dir")
                         echo ""
                         svc_logs "$name" 2>/dev/null || echo -e "${RED}  No logs for $name${NC}"
                         press_enter
@@ -303,7 +314,8 @@ server_dashboard() {
                 for svc_dir in "$INSTALLED_DIR"/*/; do
                     [ -d "$svc_dir" ] || continue
                     if [ "$i" -eq "$num" ] 2>/dev/null; then
-                        local name=$(basename "$svc_dir")
+                        local name
+                        name=$(basename "$svc_dir")
                         echo ""
                         open_service_url "$name" 2>/dev/null || echo -e "${YELLOW}  Cannot open $name${NC}"
                         press_enter
@@ -329,8 +341,10 @@ server_dashboard() {
 
 bar() {
     local pct=$1 width=$2
-    local filled=$((pct * width / 100))
-    local empty=$((width - filled))
+    local filled
+    filled=$((pct * width / 100))
+    local empty
+    empty=$((width - filled))
     local color="\e[32m"
     [ "$pct" -gt 80 ] && color="\e[31m"
     [ "$pct" -gt 50 ] && [ "$pct" -le 80 ] && color="\e[33m"

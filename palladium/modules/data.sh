@@ -35,7 +35,7 @@ data_menu() {
     echo -e "  ${BOLD}[8]${NC}  ${GREEN}Visualize${NC}              Charts from query results"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) data_create_db ;;
         2) data_query ;;
@@ -58,7 +58,7 @@ data_create_db() {
     echo -e "  ${BOLD}[3]${NC}  ${GREEN}Supabase${NC}      Cloud PostgreSQL (if connected)"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select type: " choice
+    read -r -p "  Select type: " choice
     case $choice in
         1) data_create_sqlite ;;
         2) data_create_postgres ;;
@@ -69,7 +69,8 @@ data_create_db() {
 
 data_create_sqlite() {
     echo ""
-    local name=$(prompt_value "  Database name" "mydata")
+    local name
+    name=$(prompt_value "  Database name" "mydata")
     local db_file="$DATA_WORKSPACE/databases/$name.db"
 
     if [ -f "$db_file" ]; then
@@ -79,7 +80,7 @@ data_create_sqlite() {
         echo -e "  ${BOLD}[1]${NC}  Use existing"
         echo -e "  ${BOLD}[2]${NC}  Delete and create new"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         [ "$choice" = "2" ] && rm -f "$db_file"
         [ "$choice" != "2" ] && [ "$choice" != "1" ] && return
     fi
@@ -144,7 +145,8 @@ data_create_postgres() {
     local pg_port=""
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if echo "$name" | grep -qi "postgres"; then
             if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "$name"; then
                 pg_running=true
@@ -161,9 +163,12 @@ data_create_postgres() {
         press_enter; return
     fi
 
-    local db_name=$(prompt_value "  Database name" "mydata")
-    local db_user=$(prompt_value "  Database user" "postgres")
-    local db_pass=$(prompt_password "  Database password")
+    local db_name
+    db_name=$(prompt_value "  Database name" "mydata")
+    local db_user
+    db_user=$(prompt_value "  Database user" "postgres")
+    local db_pass
+    db_pass=$(prompt_password "  Database password")
 
     echo -e "${GREEN}  Creating PostgreSQL database: $db_name${NC}"
 
@@ -171,7 +176,8 @@ data_create_postgres() {
     local pg_container=""
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if echo "$name" | grep -qi "postgres"; then
             pg_container="$name"
             break
@@ -238,7 +244,8 @@ data_create_supabase() {
     [ -f "$DATA_DIR/supabase.conf" ] && source "$DATA_DIR/supabase.conf"
     echo -e "${GREEN}Using Supabase: $PROJECT_NAME${NC}"
 
-    local db_name=$(prompt_value "  Table name" "analysis_results")
+    local db_name
+    db_name=$(prompt_value "  Table name" "analysis_results")
 
     # Create via Supabase SQL API
     curl -s "$SUPABASE_URL/rest/v1/rpc/exec_sql" \
@@ -263,8 +270,10 @@ data_query() {
 
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
-        local type=$(grep "^type=" "$meta_file" | cut -d= -f2)
+        local name
+        name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+        local type
+        type=$(grep "^type=" "$meta_file" | cut -d= -f2)
         databases+=("$meta_file")
         echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC} ($type)"
         ((i++))
@@ -285,11 +294,12 @@ data_query() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select database: " choice
+    read -r -p "  Select database: " choice
 
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#databases[@]}" ]; then
-        local selected="${databases[$((choice-1))]}"
+        local selected
+        selected="${databases[$((choice-1))]}"
         data_run_query "$selected"
     fi
 }
@@ -340,13 +350,17 @@ data_run_query() {
 
     case "$db_type" in
         sqlite)
-            local db_file=$(grep "^file=" "$db_ref" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$db_ref" | cut -d= -f2)
             result=$(sqlite3 -header -column "$db_file" "$query" 2>&1)
             ;;
         postgres)
-            local container=$(grep "^container=" "$db_ref" | cut -d= -f2)
-            local user=$(grep "^user=" "$db_ref" | cut -d= -f2)
-            local name=$(grep "^name=" "$db_ref" | cut -d= -f2)
+            local container
+            container=$(grep "^container=" "$db_ref" | cut -d= -f2)
+            local user
+            user=$(grep "^user=" "$db_ref" | cut -d= -f2)
+            local name
+            name=$(grep "^name=" "$db_ref" | cut -d= -f2)
             result=$(docker exec "$container" psql -U "$user" -d "$name" -c "$query" 2>&1)
             ;;
         supabase)
@@ -366,7 +380,8 @@ data_run_query() {
     echo -e "${DIM}  Saving query to history...${NC}"
     case "$db_type" in
         sqlite)
-            local db_file=$(grep "^file=" "$db_ref" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$db_ref" | cut -d= -f2)
             sqlite3 "$db_file" "INSERT INTO analysis_results (query, result) VALUES ('$query', '$(echo "$result" | head -20)');"
             ;;
     esac
@@ -378,7 +393,7 @@ data_run_query() {
     echo -e "  ${BOLD}[4]${NC}  Export result to CSV"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) data_run_query "$db_ref" ;;
         2) data_ai_about_result "$result" "$db_ref" ;;
@@ -393,7 +408,8 @@ data_ai_about_result() {
     local db_ref="$2"
 
     echo ""
-    local question=$(prompt_value "  Ask about this data")
+    local question
+    question=$(prompt_value "  Ask about this data")
     [ -z "$question" ] && return
 
     echo ""
@@ -458,9 +474,11 @@ data_ai_about_result() {
         # Store the insight
         case "$db_ref" in
             *.meta)
-                local db_type=$(grep "^type=" "$db_ref" | cut -d= -f2)
+                local db_type
+                db_type=$(grep "^type=" "$db_ref" | cut -d= -f2)
                 if [ "$db_type" = "sqlite" ]; then
-                    local db_file=$(grep "^file=" "$db_ref" | cut -d= -f2)
+                    local db_file
+                    db_file=$(grep "^file=" "$db_ref" | cut -d= -f2)
                     sqlite3 "$db_file" "INSERT INTO analysis_results (query, ai_insight) VALUES ('AI analysis of result', '$(echo "$response" | sed "s/'/''/g")');"
                 fi
                 ;;
@@ -487,7 +505,8 @@ data_nl2sql() {
     local i=1
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+        local name
+        name=$(grep "^name=" "$meta_file" | cut -d= -f2)
         databases+=("$meta_file")
         echo -e "  ${BOLD}[$i]${NC}  $name"
         ((i++))
@@ -499,14 +518,17 @@ data_nl2sql() {
     fi
 
     echo ""
-    read -p "  Select database: " choice
+    read -r -p "  Select database: " choice
     [ "$choice" = "0" ] || [ -z "$choice" ] && return
 
-    local selected="${databases[$((choice-1))]}"
-    local db_name=$(grep "^name=" "$selected" | cut -d= -f2)
+    local selected
+    selected="${databases[$((choice-1))]}"
+    local db_name
+    db_name=$(grep "^name=" "$selected" | cut -d= -f2)
 
     echo ""
-    local question=$(prompt_value "  What do you want to query? (e.g. 'Show me all users who signed up this week')")
+    local question
+    question=$(prompt_value "  What do you want to query? (e.g. 'Show me all users who signed up this week')")
 
     echo -e "${YELLOW}  Generating SQL...${NC}"
 
@@ -569,21 +591,26 @@ data_nl2sql() {
     echo -e "  ${BOLD}[3]${NC}  Save for later"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1)
             # Run directly
             local result=""
-            local db_type=$(grep "^type=" "$selected" | cut -d= -f2)
+            local db_type
+            db_type=$(grep "^type=" "$selected" | cut -d= -f2)
             case "$db_type" in
                 sqlite)
-                    local db_file=$(grep "^file=" "$selected" | cut -d= -f2)
+                    local db_file
+                    db_file=$(grep "^file=" "$selected" | cut -d= -f2)
                     result=$(sqlite3 -header -column "$db_file" "$sql" 2>&1)
                     ;;
                 postgres)
-                    local container=$(grep "^container=" "$selected" | cut -d= -f2)
-                    local user=$(grep "^user=" "$selected" | cut -d= -f2)
-                    local name=$(grep "^name=" "$selected" | cut -d= -f2)
+                    local container
+                    container=$(grep "^container=" "$selected" | cut -d= -f2)
+                    local user
+                    user=$(grep "^user=" "$selected" | cut -d= -f2)
+                    local name
+                    name=$(grep "^name=" "$selected" | cut -d= -f2)
                     result=$(docker exec "$container" psql -U "$user" -d "$name" -c "$sql" 2>&1)
                     ;;
             esac
@@ -596,7 +623,8 @@ data_nl2sql() {
             echo ""
             echo -e "${DIM}Edit the SQL below (or press Enter to keep):${NC}"
             echo -e "${BOLD}$sql${NC}"
-            local new_sql=$(prompt_value "  SQL" "$sql")
+            local new_sql
+            new_sql=$(prompt_value "  SQL" "$sql")
             data_run_query "$selected"
             ;;
         3) data_save_query "$sql" ;;
@@ -606,8 +634,10 @@ data_nl2sql() {
 
 data_save_query() {
     local query="$1"
-    local name=$(prompt_value "  Query name")
-    local desc=$(prompt_value "  Description (optional)")
+    local name
+    name=$(prompt_value "  Query name")
+    local desc
+    desc=$(prompt_value "  Description (optional)")
     [ -z "$name" ] && return
 
     local saved_file="$DATA_WORKSPACE/queries/$name.sql"
@@ -626,8 +656,10 @@ data_saved_queries() {
     local i=1
     for q_file in "$DATA_WORKSPACE/queries"/*.sql; do
         [ -f "$q_file" ] || continue
-        local name=$(basename "$q_file" .sql)
-        local preview=$(head -1 "$q_file" | cut -c1-60)
+        local name
+        name=$(basename "$q_file" .sql)
+        local preview
+        preview=$(head -1 "$q_file" | cut -c1-60)
         queries+=("$q_file")
         echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC}"
         echo -e "        ${DIM}$preview${NC}"
@@ -641,11 +673,12 @@ data_saved_queries() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select query: " choice
+    read -r -p "  Select query: " choice
 
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#queries[@]}" ]; then
-        local selected="${queries[$((choice-1))]}"
+        local selected
+        selected="${queries[$((choice-1))]}"
         echo ""
         echo -e "${SILVER}Query:${NC}"
         cat "$selected"
@@ -654,7 +687,7 @@ data_saved_queries() {
         echo -e "  ${BOLD}[2]${NC}  Delete"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         case $choice in
             1) data_query ;;
             2) rm "$selected" && echo -e "${GREEN}Deleted.${NC}"; press_enter ;;
@@ -671,7 +704,7 @@ data_import() {
     echo -e "  ${BOLD}[3]${NC}  ${GREEN}SQL dump${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select format: " choice
+    read -r -p "  Select format: " choice
     case $choice in
         1) data_import_csv ;;
         2) data_import_json ;;
@@ -682,10 +715,12 @@ data_import() {
 
 data_import_csv() {
     echo ""
-    local file=$(prompt_value "  CSV file path")
+    local file
+    file=$(prompt_value "  CSV file path")
     [ -z "$file" ] || [ ! -f "$file" ] && { echo -e "${RED}File not found.${NC}"; press_enter; return; }
 
-    local table=$(prompt_value "  Table name")
+    local table
+    table=$(prompt_value "  Table name")
     [ -z "$table" ] && return
 
     # Choose database
@@ -693,7 +728,8 @@ data_import_csv() {
     local i=1
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+        local name
+        name=$(grep "^name=" "$meta_file" | cut -d= -f2)
         databases+=("$meta_file")
         echo -e "  ${BOLD}[$i]${NC}  $name"
         ((i++))
@@ -701,31 +737,40 @@ data_import_csv() {
 
     [ ${#databases[@]} -eq 0 ] && { echo -e "${RED}No databases.${NC}"; press_enter; return; }
 
-    read -p "  Select database: " db_choice
-    local selected="${databases[$((db_choice-1))]}"
-    local db_type=$(grep "^type=" "$selected" | cut -d= -f2)
+    read -r -p "  Select database: " db_choice
+    local selected
+    selected="${databases[$((db_choice-1))]}"
+    local db_type
+    db_type=$(grep "^type=" "$selected" | cut -d= -f2)
 
     echo -e "${YELLOW}Importing $file into $table...${NC}"
 
     case "$db_type" in
         sqlite)
-            local db_file=$(grep "^file=" "$selected" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$selected" | cut -d= -f2)
             # Create table from CSV header
-            local header=$(head -1 "$file" | tr ',' '\n' | sed 's/^/"/;s/$/"/' | paste -sd ',' -)
-            local cols=$(head -1 "$file" | sed 's/ /_/g')
+            local header
+            header=$(head -1 "$file" | tr ',' '\n' | sed 's/^/"/;s/$/"/' | paste -sd ',' -)
+            local cols
+            cols=$(head -1 "$file" | sed 's/ /_/g')
 
             # Import using CSV mode
             sqlite3 "$db_file" << SQL
 .mode csv
 .import "$file" "$table"
 SQL
-            local rows=$(sqlite3 "$db_file" "SELECT COUNT(*) FROM $table;")
+            local rows
+            rows=$(sqlite3 "$db_file" "SELECT COUNT(*) FROM $table;")
             echo -e "${GREEN}Imported $rows rows into $table.${NC}"
             ;;
         postgres)
-            local container=$(grep "^container=" "$selected" | cut -d= -f2)
-            local user=$(grep "^user=" "$selected" | cut -d= -f2)
-            local name=$(grep "^name=" "$selected" | cut -d= -f2)
+            local container
+            container=$(grep "^container=" "$selected" | cut -d= -f2)
+            local user
+            user=$(grep "^user=" "$selected" | cut -d= -f2)
+            local name
+            name=$(grep "^name=" "$selected" | cut -d= -f2)
 
             docker cp "$file" "$container:/tmp/import.csv"
             docker exec "$container" psql -U "$user" -d "$name" -c "\copy $table FROM '/tmp/import.csv' WITH CSV HEADER;"
@@ -738,17 +783,20 @@ SQL
 
 data_import_json() {
     echo ""
-    local file=$(prompt_value "  JSON file path")
+    local file
+    file=$(prompt_value "  JSON file path")
     [ -z "$file" ] || [ ! -f "$file" ] && { echo -e "${RED}File not found.${NC}"; press_enter; return; }
 
-    local table=$(prompt_value "  Table name")
+    local table
+    table=$(prompt_value "  Table name")
     [ -z "$table" ] && return
 
     local databases=()
     local i=1
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+        local name
+        name=$(grep "^name=" "$meta_file" | cut -d= -f2)
         databases+=("$meta_file")
         echo -e "  ${BOLD}[$i]${NC}  $name"
         ((i++))
@@ -756,26 +804,34 @@ data_import_json() {
 
     [ ${#databases[@]} -eq 0 ] && { echo -e "${RED}No databases.${NC}"; press_enter; return; }
 
-    read -p "  Select database: " db_choice
-    local selected="${databases[$((db_choice-1))]}"
-    local db_type=$(grep "^type=" "$selected" | cut -d= -f2)
+    read -r -p "  Select database: " db_choice
+    local selected
+    selected="${databases[$((db_choice-1))]}"
+    local db_type
+    db_type=$(grep "^type=" "$selected" | cut -d= -f2)
 
     echo -e "${YELLOW}Importing $file...${NC}"
 
     case "$db_type" in
         sqlite)
-            local db_file=$(grep "^file=" "$selected" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$selected" | cut -d= -f2)
             # Create table and insert JSON
             sqlite3 "$db_file" "CREATE TABLE IF NOT EXISTS $table (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT);"
-            local json_data=$(cat "$file")
+            local json_data
+            json_data=$(cat "$file")
             sqlite3 "$db_file" "INSERT INTO $table (data) VALUES ('$json_data');"
             echo -e "${GREEN}Imported JSON data into $table.${NC}"
             ;;
         postgres)
-            local container=$(grep "^container=" "$selected" | cut -d= -f2)
-            local user=$(grep "^user=" "$selected" | cut -d= -f2)
-            local name=$(grep "^name=" "$selected" | cut -d= -f2)
-            local json_data=$(cat "$file")
+            local container
+            container=$(grep "^container=" "$selected" | cut -d= -f2)
+            local user
+            user=$(grep "^user=" "$selected" | cut -d= -f2)
+            local name
+            name=$(grep "^name=" "$selected" | cut -d= -f2)
+            local json_data
+            json_data=$(cat "$file")
 
             docker exec "$container" psql -U "$user" -d "$name" -c "CREATE TABLE IF NOT EXISTS $table (id SERIAL PRIMARY KEY, data JSONB);"
             docker exec "$container" psql -U "$user" -d "$name" -c "INSERT INTO $table (data) VALUES ('$json_data'::jsonb);"
@@ -788,14 +844,16 @@ data_import_json() {
 
 data_import_sql() {
     echo ""
-    local file=$(prompt_value "  SQL file path")
+    local file
+    file=$(prompt_value "  SQL file path")
     [ -z "$file" ] || [ ! -f "$file" ] && { echo -e "${RED}File not found.${NC}"; press_enter; return; }
 
     local databases=()
     local i=1
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+        local name
+        name=$(grep "^name=" "$meta_file" | cut -d= -f2)
         databases+=("$meta_file")
         echo -e "  ${BOLD}[$i]${NC}  $name"
         ((i++))
@@ -803,19 +861,25 @@ data_import_sql() {
 
     [ ${#databases[@]} -eq 0 ] && { echo -e "${RED}No databases.${NC}"; press_enter; return; }
 
-    read -p "  Select database: " db_choice
-    local selected="${databases[$((db_choice-1))]}"
-    local db_type=$(grep "^type=" "$selected" | cut -d= -f2)
+    read -r -p "  Select database: " db_choice
+    local selected
+    selected="${databases[$((db_choice-1))]}"
+    local db_type
+    db_type=$(grep "^type=" "$selected" | cut -d= -f2)
 
     case "$db_type" in
         sqlite)
-            local db_file=$(grep "^file=" "$selected" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$selected" | cut -d= -f2)
             sqlite3 "$db_file" < "$file"
             ;;
         postgres)
-            local container=$(grep "^container=" "$selected" | cut -d= -f2)
-            local user=$(grep "^user=" "$selected" | cut -d= -f2)
-            local name=$(grep "^name=" "$selected" | cut -d= -f2)
+            local container
+            container=$(grep "^container=" "$selected" | cut -d= -f2)
+            local user
+            user=$(grep "^user=" "$selected" | cut -d= -f2)
+            local name
+            name=$(grep "^name=" "$selected" | cut -d= -f2)
             docker cp "$file" "$container:/tmp/import.sql"
             docker exec "$container" psql -U "$user" -d "$name" -f /tmp/import.sql
             ;;
@@ -835,7 +899,8 @@ data_export() {
     local i=1
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+        local name
+        name=$(grep "^name=" "$meta_file" | cut -d= -f2)
         databases+=("$meta_file")
         echo -e "  ${BOLD}[$i]${NC}  $name"
         ((i++))
@@ -844,21 +909,28 @@ data_export() {
     [ ${#databases[@]} -eq 0 ] && { echo -e "${DIM}No databases.${NC}"; press_enter; return; }
 
     echo ""
-    read -p "  Select database: " choice
-    local selected="${databases[$((choice-1))]}"
-    local db_type=$(grep "^type=" "$selected" | cut -d= -f2)
-    local db_name=$(grep "^name=" "$selected" | cut -d= -f2)
+    read -r -p "  Select database: " choice
+    local selected
+    selected="${databases[$((choice-1))]}"
+    local db_type
+    db_type=$(grep "^type=" "$selected" | cut -d= -f2)
+    local db_name
+    db_name=$(grep "^name=" "$selected" | cut -d= -f2)
 
     echo ""
-    local table=$(prompt_value "  Table to export")
+    local table
+    table=$(prompt_value "  Table to export")
     [ -z "$table" ] && return
 
-    local format=$(prompt_value "  Format (csv/json/sql)" "csv")
-    local export_file="$DATA_WORKSPACE/exports/${db_name}_${table}_$(date +%Y%m%d_%H%M%S).$format"
+    local format
+    format=$(prompt_value "  Format (csv/json/sql)" "csv")
+    local export_file
+    export_file="$DATA_WORKSPACE/exports/${db_name}_${table}_$(date +%Y%m%d_%H%M%S).$format"
 
     case "$db_type" in
         sqlite)
-            local db_file=$(grep "^file=" "$selected" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$selected" | cut -d= -f2)
             case "$format" in
                 csv) sqlite3 -header -csv "$db_file" "SELECT * FROM $table;" > "$export_file" ;;
                 json) sqlite3 -json "$db_file" "SELECT * FROM $table;" > "$export_file" ;;
@@ -866,9 +938,12 @@ data_export() {
             esac
             ;;
         postgres)
-            local container=$(grep "^container=" "$selected" | cut -d= -f2)
-            local user=$(grep "^user=" "$selected" | cut -d= -f2)
-            local name=$(grep "^name=" "$selected" | cut -d= -f2)
+            local container
+            container=$(grep "^container=" "$selected" | cut -d= -f2)
+            local user
+            user=$(grep "^user=" "$selected" | cut -d= -f2)
+            local name
+            name=$(grep "^name=" "$selected" | cut -d= -f2)
             case "$format" in
                 csv) docker exec "$container" psql -U "$user" -d "$name" -c "\copy $table TO '/tmp/export.csv' WITH CSV HEADER"; docker cp "$container:/tmp/export.csv" "$export_file" ;;
                 json) docker exec "$container" psql -U "$user" -d "$name" -t -A -c "SELECT row_to_json(t) FROM $table t;" > "$export_file" ;;
@@ -883,7 +958,8 @@ data_export() {
 
 data_export_result() {
     local result="$1"
-    local export_file="$DATA_WORKSPACE/exports/query_$(date +%Y%m%d_%H%M%S).txt"
+    local export_file
+    export_file="$DATA_WORKSPACE/exports/query_$(date +%Y%m%d_%H%M%S).txt"
     echo "$result" > "$export_file"
     echo -e "${GREEN}Exported to: $export_file${NC}"
     press_enter
@@ -901,7 +977,8 @@ data_visualize() {
     local i=1
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+        local name
+        name=$(grep "^name=" "$meta_file" | cut -d= -f2)
         databases+=("$meta_file")
         echo -e "  ${BOLD}[$i]${NC}  $name"
         ((i++))
@@ -910,20 +987,27 @@ data_visualize() {
     [ ${#databases[@]} -eq 0 ] && { echo -e "${DIM}No databases.${NC}"; press_enter; return; }
 
     echo ""
-    read -p "  Select database: " choice
-    local selected="${databases[$((choice-1))]}"
-    local db_type=$(grep "^type=" "$selected" | cut -d= -f2)
-    local db_name=$(grep "^name=" "$selected" | cut -d= -f2)
+    read -r -p "  Select database: " choice
+    local selected
+    selected="${databases[$((choice-1))]}"
+    local db_type
+    db_type=$(grep "^type=" "$selected" | cut -d= -f2)
+    local db_name
+    db_name=$(grep "^name=" "$selected" | cut -d= -f2)
 
     echo ""
     echo -e "  ${BOLD}[1]${NC}  Bar chart"
     echo -e "  ${BOLD}[2]${NC}  Line chart"
     echo -e "  ${BOLD}[3]${NC}  Pie chart"
     echo ""
-    local chart_type=$(prompt_value "  Chart type" "1")
-    local table=$(prompt_value "  Table name")
-    local x_col=$(prompt_value "  X-axis column (labels)")
-    local y_col=$(prompt_value "  Y-axis column (values)")
+    local chart_type
+    chart_type=$(prompt_value "  Chart type" "1")
+    local table
+    table=$(prompt_value "  Table name")
+    local x_col
+    x_col=$(prompt_value "  X-axis column (labels)")
+    local y_col
+    y_col=$(prompt_value "  Y-axis column (values)")
 
     # Generate HTML chart
     local query="SELECT $x_col, $y_col FROM $table"
@@ -931,19 +1015,24 @@ data_visualize() {
 
     case "$db_type" in
         sqlite)
-            local db_file=$(grep "^file=" "$selected" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$selected" | cut -d= -f2)
             result=$(sqlite3 -json "$db_file" "$query" 2>/dev/null)
             ;;
         postgres)
-            local container=$(grep "^container=" "$selected" | cut -d= -f2)
-            local user=$(grep "^user=" "$selected" | cut -d= -f2)
-            local name=$(grep "^name=" "$selected" | cut -d= -f2)
+            local container
+            container=$(grep "^container=" "$selected" | cut -d= -f2)
+            local user
+            user=$(grep "^user=" "$selected" | cut -d= -f2)
+            local name
+            name=$(grep "^name=" "$selected" | cut -d= -f2)
             result=$(docker exec "$container" psql -U "$user" -d "$name" -t -A -c "SELECT row_to_json(t) FROM ($query) t;" 2>/dev/null)
             ;;
     esac
 
     # Create HTML with Chart.js
-    local chart_file="$DATA_WORKSPACE/exports/chart_$(date +%Y%m%d_%H%M%S).html"
+    local chart_file
+    chart_file="$DATA_WORKSPACE/exports/chart_$(date +%Y%m%d_%H%M%S).html"
     cat > "$chart_file" << HTMLEOF
 <!DOCTYPE html>
 <html>
@@ -964,7 +1053,7 @@ data_visualize() {
         const labels = data.map(d => d.$x_col);
         const values = data.map(d => d.$y_col);
         new Chart(document.getElementById('chart'), {
-            type: '$([ "bar", "line", "pie" ][$chart_type - 1])',
+            type: '$(case "$chart_type" in 2) echo line;; 3) echo pie;; *) echo bar;; esac)',
             data: {
                 labels: labels,
                 datasets: [{
@@ -1020,9 +1109,11 @@ data_ai_analysis() {
     echo -e "${SILVER}Recent analyses:${NC}"
     for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
         [ -f "$meta_file" ] || continue
-        local db_type=$(grep "^type=" "$meta_file" | cut -d= -f2)
+        local db_type
+        db_type=$(grep "^type=" "$meta_file" | cut -d= -f2)
         if [ "$db_type" = "sqlite" ]; then
-            local db_file=$(grep "^file=" "$meta_file" | cut -d= -f2)
+            local db_file
+            db_file=$(grep "^file=" "$meta_file" | cut -d= -f2)
             sqlite3 "$db_file" "SELECT '  ' || created_at || ': ' || substr(ai_insight, 1, 60) || '...' FROM analysis_results WHERE ai_insight IS NOT NULL ORDER BY created_at DESC LIMIT 5;" 2>/dev/null
         fi
     done
@@ -1032,11 +1123,12 @@ data_ai_analysis() {
     echo -e "  ${BOLD}[2]${NC}  View all insights"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1)
             echo ""
-            local question=$(prompt_value "  What do you want to know?")
+            local question
+            question=$(prompt_value "  What do you want to know?")
             [ -z "$question" ] && return
             data_ai_about_result "No specific result. Question: $question" ""
             ;;
@@ -1044,10 +1136,13 @@ data_ai_analysis() {
             echo ""
             for meta_file in "$DATA_WORKSPACE/databases"/*.meta; do
                 [ -f "$meta_file" ] || continue
-                local db_type=$(grep "^type=" "$meta_file" | cut -d= -f2)
-                local name=$(grep "^name=" "$meta_file" | cut -d= -f2)
+                local db_type
+                db_type=$(grep "^type=" "$meta_file" | cut -d= -f2)
+                local name
+                name=$(grep "^name=" "$meta_file" | cut -d= -f2)
                 if [ "$db_type" = "sqlite" ]; then
-                    local db_file=$(grep "^file=" "$meta_file" | cut -d= -f2)
+                    local db_file
+                    db_file=$(grep "^file=" "$meta_file" | cut -d= -f2)
                     echo -e "${GREEN}$name:${NC}"
                     sqlite3 "$db_file" "SELECT '  [' || created_at || '] ' || ai_insight FROM analysis_results WHERE ai_insight IS NOT NULL ORDER BY created_at DESC;" 2>/dev/null
                     echo ""

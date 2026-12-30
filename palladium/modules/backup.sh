@@ -42,7 +42,7 @@ backup_verify() {
             return
         fi
         echo ""
-        read -p "  Select backup to verify (0 to cancel): " choice
+        read -r -p "  Select backup to verify (0 to cancel): " choice
         if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
         if [ "$choice" -lt 1 ] || [ "$choice" -gt "${#backups[@]}" ]; then
             echo -e "${RED}Invalid option${NC}"
@@ -132,20 +132,23 @@ migrate_drive() {
     local stopped=()
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             (cd "$svc_dir" && docker compose down 2>/dev/null || docker-compose down 2>/dev/null)
             stopped+=("$name")
         fi
     done
 
-    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local timestamp
+    timestamp=$(date +%Y%m%d_%H%M%S)
     local backup_file="$BACKUP_DIR/palladium-migrate-$timestamp.tar.gz"
 
     echo -e "${YELLOW}  Creating archive...${NC}"
-    cd "$INSTALLED_DIR"
+    cd "$INSTALLED_DIR" || return 1
     if tar czf "$backup_file" . 2>/dev/null; then
-        local manifest=$(write_backup_manifest "$backup_file")
+        local manifest
+        manifest=$(write_backup_manifest "$backup_file")
         echo ""
         echo -e "${GREEN}  ═══════════════════════════════════════════${NC}"
         echo -e "${GREEN}  Migration archive ready!${NC}"
@@ -186,25 +189,31 @@ backup_all() {
         return
     fi
 
-    local timestamp=$(date +%Y%m%d_%H%M%S)
-    local backup_name=$(prompt_value "  Backup name" "palladium-backup-$timestamp")
+    local timestamp
+    timestamp=$(date +%Y%m%d_%H%M%S)
+    local backup_name
+    backup_name=$(prompt_value "  Backup name" "palladium-backup-$timestamp")
     local backup_file="$BACKUP_DIR/$backup_name.tar.gz"
 
     echo ""
     echo -e "${SILVER}  Services to backup:${NC}"
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
-        local size=$(du -sh "$svc_dir" 2>/dev/null | cut -f1)
+        local name
+        name=$(basename "$svc_dir")
+        local size
+        size=$(du -sh "$svc_dir" 2>/dev/null | cut -f1)
         echo -e "    ${GREEN}$name${NC} ($size)"
     done
 
-    local total_size=$(du -sh "$INSTALLED_DIR" 2>/dev/null | cut -f1)
+    local total_size
+    total_size=$(du -sh "$INSTALLED_DIR" 2>/dev/null | cut -f1)
     echo ""
     echo -e "  Total size: ${YELLOW}$total_size${NC}"
 
     # Check storage for backup
-    local available_mb=$(df -m "$BACKUP_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
+    local available_mb
+    available_mb=$(df -m "$BACKUP_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
     echo -e "  Available: ${available_mb}MB"
     echo ""
 
@@ -222,9 +231,10 @@ backup_all() {
     local stopped_svcs=()
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
-            cd "$svc_dir"
+            cd "$svc_dir" || return 1
             docker compose down 2>/dev/null || docker-compose down 2>/dev/null
             stopped_svcs+=("$name")
         fi
@@ -249,10 +259,12 @@ backup_all() {
     fi
 
     # Create the backup
-    cd "$INSTALLED_DIR"
+    cd "$INSTALLED_DIR" || return 1
     if tar $tar_flags "$backup_file" . $exclude_flags 2>/dev/null; then
-        local backup_size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
-        local manifest_file=$(write_backup_manifest "$backup_file")
+        local backup_size
+        backup_size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
+        local manifest_file
+        manifest_file=$(write_backup_manifest "$backup_file")
         echo ""
         echo -e "${GREEN}  ═══════════════════════════════════${NC}"
         echo -e "${GREEN}  Backup created!${NC}"
@@ -283,14 +295,16 @@ backup_single() {
         return 1
     fi
 
-    local timestamp=$(date +%Y%m%d_%H%M%S)
+    local timestamp
+    timestamp=$(date +%Y%m%d_%H%M%S)
     local backup_file="$BACKUP_DIR/${svc}-$timestamp.tar.gz"
 
     echo -e "${YELLOW}  Backing up $svc...${NC}"
 
-    cd "$INSTALLED_DIR"
+    cd "$INSTALLED_DIR" || return 1
     if tar czf "$backup_file" "$svc" 2>/dev/null; then
-        local size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
+        local size
+        size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
         echo -e "${GREEN}  Backup saved: $backup_file ($size)${NC}"
     else
         echo -e "${RED}  Backup failed.${NC}"
@@ -308,9 +322,12 @@ restore_backup() {
     local i=1
     for backup_file in "$BACKUP_DIR"/*.tar.gz; do
         [ -f "$backup_file" ] || continue
-        local name=$(basename "$backup_file" .tar.gz)
-        local size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
-        local date=$(stat -c %y "$backup_file" 2>/dev/null | cut -d. -f1 || stat -f %Sm "$backup_file" 2>/dev/null)
+        local name
+        name=$(basename "$backup_file" .tar.gz)
+        local size
+        size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
+        local date
+        date=$(stat -c %y "$backup_file" 2>/dev/null | cut -d. -f1 || stat -f %Sm "$backup_file" 2>/dev/null)
         backups+=("$backup_file")
         echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC}"
         echo -e "        ${DIM}Size: $size | Date: $date${NC}"
@@ -326,7 +343,7 @@ restore_backup() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select backup to restore: " choice
+    read -r -p "  Select backup to restore: " choice
 
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -lt 1 ] || [ "$choice" -gt "${#backups[@]}" ]; then
@@ -335,8 +352,10 @@ restore_backup() {
         return
     fi
 
-    local selected="${backups[$((choice-1))]}"
-    local backup_name=$(basename "$selected" .tar.gz)
+    local selected
+    selected="${backups[$((choice-1))]}"
+    local backup_name
+    backup_name=$(basename "$selected" .tar.gz)
 
     echo ""
     echo -e "${SILVER}  Backup contents:${NC}"
@@ -357,17 +376,18 @@ restore_backup() {
     echo -e "${YELLOW}  Restoring...${NC}"
 
     # Stop any running services that will be restored
-    local services_to_restore=$(tar tzf "$selected" 2>/dev/null | grep -oP '(?<=\./)[^/]+' | sort -u)
+    local services_to_restore
+    services_to_restore=$(tar tzf "$selected" 2>/dev/null | grep -oP '(?<=\./)[^/]+' | sort -u)
     for svc in $services_to_restore; do
         if [ -d "$INSTALLED_DIR/$svc" ]; then
             echo -e "${DIM}  Stopping $svc...${NC}"
-            cd "$INSTALLED_DIR/$svc"
+            cd "$INSTALLED_DIR/$svc" || return 1
             docker compose down 2>/dev/null || docker-compose down 2>/dev/null
         fi
     done
 
     # Extract backup
-    cd "$INSTALLED_DIR"
+    cd "$INSTALLED_DIR" || return 1
     if tar xzf "$selected" 2>/dev/null; then
         echo -e "${GREEN}  Files restored.${NC}"
 
@@ -388,7 +408,8 @@ restore_backup() {
         echo ""
         for svc in $services_to_restore; do
             if [ -f "$INSTALLED_DIR/$svc/.port" ]; then
-                local port=$(cat "$INSTALLED_DIR/$svc/.port")
+                local port
+                port=$(cat "$INSTALLED_DIR/$svc/.port")
                 echo -e "    ${GREEN}$svc${NC} → http://localhost:$port"
             fi
         done
@@ -405,8 +426,10 @@ list_backups() {
     local found=0
     for backup_file in "$BACKUP_DIR"/*.tar.gz; do
         [ -f "$backup_file" ] || continue
-        local name=$(basename "$backup_file" .tar.gz)
-        local size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
+        local name
+        name=$(basename "$backup_file" .tar.gz)
+        local size
+        size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
         echo -e "  $name  ($size)"
         found=1
     done
@@ -595,16 +618,22 @@ backup_schedule() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Run schedule now${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     case $choice in
         1)
-            local name=$(prompt_value "  Schedule name")
-            local services=$(prompt_value "  Services (comma-separated, 'all' for all)")
-            local method=$(prompt_value "  Method (tar/restic/rclone/encrypted)" "tar")
-            local target=$(prompt_value "  Target (path/repo/remote:path)")
-            local schedule=$(prompt_value "  Cron schedule (e.g. '0 2 * * *' for daily 2AM)" "0 2 * * *")
-            local encrypt=$(prompt_value "  Encrypt? (y/n)" "n")
+            local name
+            name=$(prompt_value "  Schedule name")
+            local services
+            services=$(prompt_value "  Services (comma-separated, 'all' for all)")
+            local method
+            method=$(prompt_value "  Method (tar/restic/rclone/encrypted)" "tar")
+            local target
+            target=$(prompt_value "  Target (path/repo/remote:path)")
+            local schedule
+            schedule=$(prompt_value "  Cron schedule (e.g. '0 2 * * *' for daily 2AM)" "0 2 * * *")
+            local encrypt
+            encrypt=$(prompt_value "  Encrypt? (y/n)" "n")
             
             echo "$name|$services|$method|$target|$schedule|$encrypt" >> "$schedule_file"
             echo -e "${GREEN}Schedule added.${NC}"
@@ -617,12 +646,14 @@ backup_schedule() {
             done || echo "  (none)"
             ;;
         3)
-            local name=$(prompt_value "  Schedule name to remove")
+            local name
+            name=$(prompt_value "  Schedule name to remove")
             sed -i "/^$name|/d" "$schedule_file" 2>/dev/null
             echo -e "${GREEN}Schedule removed.${NC}"
             ;;
         4)
-            local name=$(prompt_value "  Schedule name to run")
+            local name
+            name=$(prompt_value "  Schedule name to run")
             backup_run_schedule "$name"
             ;;
         0) return ;;
@@ -638,7 +669,8 @@ backup_run_schedule() {
     [ -z "$name" ] && { echo "Usage: backup_run_schedule <name>"; return 1; }
     [ -f "$schedule_file" ] || { echo -e "${RED}No schedules found.${NC}"; return 1; }
     
-    local line=$(grep "^$name|" "$schedule_file")
+    local line
+    line=$(grep "^$name|" "$schedule_file")
     [ -z "$line" ] && { echo -e "${RED}Schedule not found: $name${NC}"; return 1; }
     
     IFS='|' read -r _ services method target schedule encrypt <<< "$line"
@@ -646,9 +678,11 @@ backup_run_schedule() {
     echo -e "${YELLOW}Running scheduled backup: $name${NC}"
     
     if [ "$services" = "all" ]; then
-        local svc_list=$(ls "$INSTALLED_DIR" 2>/dev/null)
+        local svc_list
+        svc_list=$(ls "$INSTALLED_DIR" 2>/dev/null)
     else
-        local svc_list=$(echo "$services" | tr ',' ' ')
+        local svc_list
+        svc_list=$(echo "$services" | tr ',' ' ')
     fi
     
     for svc in $svc_list; do

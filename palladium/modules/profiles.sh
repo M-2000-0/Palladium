@@ -15,7 +15,7 @@ profiles_menu() {
     echo -e "  ${BOLD}[5]${NC}  ${GREEN}User management${NC}     Add/remove users (SSH)"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) switch_profile ;;
         2) create_profile ;;
@@ -35,13 +35,15 @@ switch_profile() {
     local i=1
 
     # Current profile
-    local current=$(cat "$DATA_DIR/.profile" 2>/dev/null || echo "default")
+    local current
+    current=$(cat "$DATA_DIR/.profile" 2>/dev/null || echo "default")
     echo -e "  ${YELLOW}Current: $current${NC}"
     echo ""
 
     for profile_dir in "$PROFILES_DIR"/*/; do
         [ -d "$profile_dir" ] || continue
-        local name=$(basename "$profile_dir")
+        local name
+        name=$(basename "$profile_dir")
         profiles+=("$name")
         local marker=""
         [ "$name" = "$current" ] && marker=" ${GREEN}(active)${NC}"
@@ -55,11 +57,12 @@ switch_profile() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select profile: " choice
+    read -r -p "  Select profile: " choice
 
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#profiles[@]}" ]; then
-        local selected="${profiles[$((choice-1))]}"
+        local selected
+        selected="${profiles[$((choice-1))]}"
         echo "$selected" > "$DATA_DIR/.profile"
 
         # Copy profile data
@@ -74,7 +77,8 @@ switch_profile() {
 
 create_profile() {
     echo ""
-    local name=$(prompt_value "  Profile name")
+    local name
+    name=$(prompt_value "  Profile name")
     [ -z "$name" ] && return
 
     mkdir -p "$PROFILES_DIR/$name"
@@ -82,7 +86,8 @@ create_profile() {
     # Save current services as profile
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local svc_name=$(basename "$svc_dir")
+        local svc_name
+        svc_name=$(basename "$svc_dir")
         cp -r "$svc_dir" "$PROFILES_DIR/$name/"
     done
 
@@ -99,10 +104,12 @@ EOF
 
 export_profile() {
     echo ""
-    local name=$(prompt_value "  Profile name" "default")
-    local export_file="$DATA_WORKSPACE/exports/profile-$name-$(date +%Y%m%d).tar.gz"
+    local name
+    name=$(prompt_value "  Profile name" "default")
+    local export_file
+    export_file="$DATA_WORKSPACE/exports/profile-$name-$(date +%Y%m%d).tar.gz"
 
-    cd "$DATA_DIR"
+    cd "$DATA_DIR" || return 1
     tar czf "$export_file" profiles/$name/ installed/ 2>/dev/null
 
     echo -e "${GREEN}Profile exported: $export_file${NC}"
@@ -111,11 +118,12 @@ export_profile() {
 
 import_profile() {
     echo ""
-    local file=$(prompt_value "  Profile archive path")
+    local file
+    file=$(prompt_value "  Profile archive path")
     [ -z "$file" ] || [ ! -f "$file" ] && { echo -e "${RED}File not found.${NC}"; press_enter; return; }
 
     echo -e "${YELLOW}Importing profile...${NC}"
-    cd "$DATA_DIR"
+    cd "$DATA_DIR" || return 1
     tar xzf "$file" 2>/dev/null
 
     echo -e "${GREEN}Profile imported.${NC}"
@@ -140,15 +148,17 @@ user_management() {
     echo -e "  ${BOLD}[4]${NC}  Set user password"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1)
-            local username=$(prompt_value "  Username")
+            local username
+            username=$(prompt_value "  Username")
             sudo adduser "$username" 2>/dev/null
             echo -e "${GREEN}User $username created.${NC}"
             ;;
         2)
-            local username=$(prompt_value "  Username to remove")
+            local username
+            username=$(prompt_value "  Username to remove")
             sudo deluser "$username" 2>/dev/null
             echo -e "${GREEN}User $username removed.${NC}"
             ;;
@@ -158,7 +168,8 @@ user_management() {
             cat /etc/passwd | grep -v nologin | grep -v false | awk -F: '{print "  " $1 " (uid:" $3 ")"}'
             ;;
         4)
-            local username=$(prompt_value "  Username")
+            local username
+            username=$(prompt_value "  Username")
             sudo passwd "$username" 2>/dev/null
             ;;
         0) return ;;
@@ -171,7 +182,8 @@ profile_create() {
     echo -e "${SILVER}${BOLD}  ═══ Create Profile ═══${NC}"
     echo ""
 
-    local name=$(prompt_value "  Profile name")
+    local name
+    name=$(prompt_value "  Profile name")
     [ -z "$name" ] && return
 
     mkdir -p "$PROFILES_DIR/$name"
@@ -194,7 +206,8 @@ profile_switch() {
     local i=1
     for profile_dir in "$PROFILES_DIR"/*/; do
         [ -d "$profile_dir" ] || continue
-        local name=$(basename "$profile_dir")
+        local name
+        name=$(basename "$profile_dir")
         profiles+=("$name")
         echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC}"
         ((i++))
@@ -204,10 +217,11 @@ profile_switch() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select profile: " choice
+    read -r -p "  Select profile: " choice
     [ "$choice" = "0" ] && return
 
-    local selected="${profiles[$((choice-1))]}"
+    local selected
+    selected="${profiles[$((choice-1))]}"
     echo "$selected" > "$DATA_DIR/.active_profile"
 
     echo -e "${GREEN}Switched to profile: $selected${NC}"
@@ -223,7 +237,8 @@ profile_export() {
     local i=1
     for profile_dir in "$PROFILES_DIR"/*/; do
         [ -d "$profile_dir" ] || continue
-        local name=$(basename "$profile_dir")
+        local name
+        name=$(basename "$profile_dir")
         profiles+=("$name")
         echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC}"
         ((i++))
@@ -232,11 +247,13 @@ profile_export() {
     [ ${#profiles[@]} -eq 0 ] && { echo -e "  ${DIM}No profiles.${NC}"; press_enter; return; }
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select profile: " choice
+    read -r -p "  Select profile: " choice
     [ "$choice" = "0" ] && return
 
-    local selected="${profiles[$((choice-1))]}"
-    local export_path=$(prompt_value "  Export path")
+    local selected
+    selected="${profiles[$((choice-1))]}"
+    local export_path
+    export_path=$(prompt_value "  Export path")
     [ -z "$export_path" ] && return
 
     mkdir -p "$export_path"
@@ -250,7 +267,8 @@ profile_import() {
     echo -e "${SILVER}${BOLD}  ═══ Import Profile ═══${NC}"
     echo ""
 
-    local source=$(prompt_value "  Source profile path")
+    local source
+    source=$(prompt_value "  Source profile path")
     [ -z "$source" ] && return
 
     if [ ! -d "$source" ]; then

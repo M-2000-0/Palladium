@@ -23,8 +23,10 @@ clone_preflight() {
     [ -d "$target" ] || { echo -e "${RED}Target not found: $target${NC}"; return 1; }
     [ -w "$target" ] || { echo -e "${RED}Target not writable: $target${NC}"; return 1; }
 
-    local source_mb=$(du -sm "$PALLADIUM_HOME" 2>/dev/null | awk '{print $1}')
-    local target_free_mb=$(df -m "$target" 2>/dev/null | awk 'NR==2 {print $4}')
+    local source_mb
+    source_mb=$(du -sm "$PALLADIUM_HOME" 2>/dev/null | awk '{print $1}')
+    local target_free_mb
+    target_free_mb=$(df -m "$target" 2>/dev/null | awk 'NR==2 {print $4}')
     [ -z "$source_mb" ] && source_mb=0
     [ -z "$target_free_mb" ] && target_free_mb=0
 
@@ -60,7 +62,7 @@ clone_menu() {
     echo -e "  ${BOLD}[5]${NC}  ${GREEN}Compare drives${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) clone_to ;;
         2) clone_from ;;
@@ -79,7 +81,8 @@ clone_to() {
     # Show available drives
     show_usb_info
 
-    local target=$(prompt_value "  Target drive path (e.g. /media/user/MYUSB)")
+    local target
+    target=$(prompt_value "  Target drive path (e.g. /media/user/MYUSB)")
     [ -z "$target" ] && return
 
     if [ ! -d "$target" ]; then
@@ -88,8 +91,10 @@ clone_to() {
     fi
 
     # Check space
-    local source_size=$(du -sh "$PALLADIUM_HOME" 2>/dev/null | cut -f1)
-    local target_free=$(df -m "$target" 2>/dev/null | awk 'NR==2 {print $4}')
+    local source_size
+    source_size=$(du -sh "$PALLADIUM_HOME" 2>/dev/null | cut -f1)
+    local target_free
+    target_free=$(df -m "$target" 2>/dev/null | awk 'NR==2 {print $4}')
 
     echo ""
     echo -e "  Source size: ${BOLD}$source_size${NC}"
@@ -133,7 +138,8 @@ clone_from() {
     echo -e "${SILVER}${BOLD}  ═══ Clone from Another Drive ═══${NC}"
     echo ""
 
-    local source=$(prompt_value "  Source drive path")
+    local source
+    source=$(prompt_value "  Source drive path")
     [ -z "$source" ] && return
 
     if [ ! -d "$source/palladium" ]; then
@@ -159,9 +165,11 @@ full_backup() {
 
     local backup_dir="$DATA_DIR/backups"
     mkdir -p "$backup_dir"
-    local backup_file="$backup_dir/full-backup-$(date +%Y%m%d_%H%M%S).tar.gz"
+    local backup_file
+    backup_file="$backup_dir/full-backup-$(date +%Y%m%d_%H%M%S).tar.gz"
 
-    local total_size=$(du -sh "$PALLADIUM_HOME" 2>/dev/null | cut -f1)
+    local total_size
+    total_size=$(du -sh "$PALLADIUM_HOME" 2>/dev/null | cut -f1)
     echo -e "  Total size: ${BOLD}$total_size${NC}"
     echo ""
 
@@ -172,11 +180,12 @@ full_backup() {
     # Stop services for consistency
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         docker compose -f "$svc_dir/docker-compose.yml" down 2>/dev/null
     done
 
-    cd "$PALLADIUM_HOME/.."
+    cd "$PALLADIUM_HOME/.." || return 1
     local excl=()
     for e in "${CLONE_EXCLUDES[@]}"; do excl+=(--exclude="$e"); done
     tar czf "$backup_file" "${excl[@]}" palladium/ 2>/dev/null
@@ -184,11 +193,12 @@ full_backup() {
     # Restart services
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        cd "$svc_dir"
+        cd "$svc_dir" || return 1
         docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null
     done
 
-    local backup_size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
+    local backup_size
+    backup_size=$(du -sh "$backup_file" 2>/dev/null | cut -f1)
     echo ""
     echo -e "${GREEN}Full backup created: $backup_file ($backup_size)${NC}"
     press_enter
@@ -204,7 +214,8 @@ full_restore() {
     for f in "$DATA_DIR/backups"/full-backup-*.tar.gz; do
         [ -f "$f" ] || continue
         backups+=("$f")
-        local size=$(du -sh "$f" 2>/dev/null | cut -f1)
+        local size
+        size=$(du -sh "$f" 2>/dev/null | cut -f1)
         echo -e "  ${BOLD}[$i]${NC}  $(basename "$f") ($size)"
         ((i++))
     done
@@ -213,15 +224,16 @@ full_restore() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select backup: " choice
+    read -r -p "  Select backup: " choice
     [ "$choice" = "0" ] && return
 
-    local selected="${backups[$((choice-1))]}"
+    local selected
+    selected="${backups[$((choice-1))]}"
     echo -e "${RED}This will REPLACE your current setup!${NC}"
     if ! confirm "  Are you sure?" "n"; then return; fi
 
     echo -e "${YELLOW}Restoring...${NC}"
-    cd "$PALLADIUM_HOME/.."
+    cd "$PALLADIUM_HOME/.." || return 1
     tar xzf "$selected" 2>/dev/null
 
     echo -e "${GREEN}Full restore complete!${NC}"
@@ -234,8 +246,10 @@ compare_drives() {
     echo -e "${SILVER}${BOLD}  ═══ Compare Drives ═══${NC}"
     echo ""
 
-    local source=$(prompt_value "  Source drive path")
-    local target=$(prompt_value "  Target drive path")
+    local source
+    source=$(prompt_value "  Source drive path")
+    local target
+    target=$(prompt_value "  Target drive path")
 
     echo ""
     echo -e "${SILVER}Source:${NC}"
@@ -259,7 +273,8 @@ clone_to_drive() {
     echo -e "${SILVER}${BOLD}  ═══ Clone to Drive ═══${NC}"
     echo ""
 
-    local target=$(prompt_value "  Target path")
+    local target
+    target=$(prompt_value "  Target path")
     [ -z "$target" ] && return
 
     if [ ! -d "$target" ]; then
@@ -294,7 +309,8 @@ clone_from_drive() {
     echo -e "${SILVER}${BOLD}  ═══ Clone from Drive ═══${NC}"
     echo ""
 
-    local source=$(prompt_value "  Source path containing palladium")
+    local source
+    source=$(prompt_value "  Source path containing palladium")
     [ -z "$source" ] && return
 
     if [ ! -d "$source" ]; then

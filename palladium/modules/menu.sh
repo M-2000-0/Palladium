@@ -32,8 +32,10 @@ main_menu() {
         local drives
         drives=$(detect_usb_drive 2>/dev/null)
         if [ -n "$drives" ]; then
-            local first_mount=$(echo "$drives" | head -1 | cut -d'|' -f1)
-            local drive_type=$(get_drive_type "$first_mount" "$(df -m "$first_mount" 2>/dev/null | awk 'NR==2 {print $2}')")
+            local first_mount
+            first_mount=$(echo "$drives" | head -1 | cut -d'|' -f1)
+            local drive_type
+            drive_type=$(get_drive_type "$first_mount" "$(df -m "$first_mount" 2>/dev/null | awk 'NR==2 {print $2}')")
             if [ "$drive_type" = "usb" ]; then
                 drive_label=" ${YELLOW}[USB]${NC}"
             elif [ "$drive_type" = "ssd" ]; then
@@ -55,7 +57,8 @@ main_menu() {
         echo ""
 
         # Menu items: 2-column column-major grid
-        local _tier=$(license_get_tier)
+        local _tier
+        _tier=$(license_get_tier)
         local _ai_icon=""
         local _net_icon=""
         local _mon_icon=""
@@ -88,7 +91,8 @@ main_menu() {
             "0:Exit"
         )
         local total=${#items[@]}
-        local rows=$(( (total + 1) / 2 ))
+        local rows
+        rows=$(( (total + 1) / 2 ))
 
         for row in $(seq 0 $((rows - 1))); do
             local left_item="${items[$row]}"
@@ -96,7 +100,8 @@ main_menu() {
             local left_label="${left_item#*:}"
             printf "  ${BOLD}[%2s]${NC}  %-26s" "$left_num" "$left_label"
 
-            local right_idx=$((row + rows))
+            local right_idx
+            right_idx=$((row + rows))
             if [ $right_idx -lt $total ]; then
                 local right_item="${items[$right_idx]}"
                 local right_num="${right_item%%:*}"
@@ -107,7 +112,8 @@ main_menu() {
         done
 
         echo ""
-        local license_status=$(license_status_bar)
+        local license_status
+        license_status=$(license_status_bar)
         if $docker_ok; then
             echo -e "  ${GREEN}Docker: Running${NC}  |  ${SILVER}Services: $running active${NC}  |  $license_status$drive_label"
         else
@@ -115,7 +121,7 @@ main_menu() {
         fi
         echo -e "  ${DIM}Type '${SILVER}t${DIM}' tools  '${SILVER}d${DIM}' dashboard  '${SILVER}w${DIM}' web${NC}"
         echo ""
-        read -p "  Select option: " choice
+        read -r -p "  Select option: " choice
         case $choice in
             1)  stacks_menu ;;
             2)  install_menu ;;
@@ -159,7 +165,8 @@ stacks_menu() {
     local drives
     drives=$(detect_usb_drive 2>/dev/null)
     if [ -n "$drives" ]; then
-        local first_mount=$(echo "$drives" | head -1 | cut -d'|' -f1)
+        local first_mount
+        first_mount=$(echo "$drives" | head -1 | cut -d'|' -f1)
         check_usb_storage "$first_mount" || { press_enter; return; }
     else
         check_storage "$PALLADIUM_HOME" 2>/dev/null || { press_enter; return; }
@@ -169,14 +176,18 @@ stacks_menu() {
     local i=1
     for stack_file in "$STACK_DIR"/*.stack; do
         [ -f "$stack_file" ] || continue
-        local name=$(basename "$stack_file" .stack)
-        local desc=$(grep "^# desc:" "$stack_file" | head -1 | sed 's/^# desc: //')
-        local services=$(grep "^# services:" "$stack_file" | head -1 | sed 's/^# services: //')
+        local name
+        name=$(basename "$stack_file" .stack)
+        local desc
+        desc=$(grep "^# desc:" "$stack_file" | head -1 | sed 's/^# desc: //')
+        local services
+        services=$(grep "^# services:" "$stack_file" | head -1 | sed 's/^# services: //')
         stacks+=("$name")
 
         local usb_hint=""
         if [ "${PALLADIUM_MODE:-ssd}" = "usb" ]; then
-            local svc_count=$(echo "$services" | tr ',' '\n' | wc -l)
+            local svc_count
+            svc_count=$(echo "$services" | tr ',' '\n' | wc -l)
             [ "$svc_count" -gt 2 ] && usb_hint=" ${YELLOW}(heavy for USB)${NC}"
         fi
 
@@ -187,7 +198,7 @@ stacks_menu() {
     done
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select stack: " choice
+    read -r -p "  Select stack: " choice
     if [ "$choice" = "0" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#stacks[@]}" ]; then
         stack_install "${stacks[$((choice-1))]}"
@@ -210,8 +221,10 @@ install_menu() {
     local i=1
     for svc_file in "$SERVICES_DIR"/*.yml; do
         [ -f "$svc_file" ] || continue
-        local name=$(basename "$svc_file" .yml)
-        local desc=$(grep "^# desc:" "$svc_file" 2>/dev/null | head -1 | sed 's/^# desc: //')
+        local name
+        name=$(basename "$svc_file" .yml)
+        local desc
+        desc=$(grep "^# desc:" "$svc_file" 2>/dev/null | head -1 | sed 's/^# desc: //')
         services+=("$name")
         echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC}  -  ${DIM}$desc${NC}"
         ((i++))
@@ -219,7 +232,7 @@ install_menu() {
     echo -e "  ${BOLD}[$i]${NC}  ${MAGENTA}custom${NC}  -  ${DIM}Deploy any Docker image${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service to install: " choice
+    read -r -p "  Select service to install: " choice
     if [ "$choice" = "0" ]; then return; fi
     if [ "$choice" = "$i" ]; then
         wizard_custom
@@ -238,7 +251,8 @@ manage_menu() {
     local i=1
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         local status="${RED}stopped${NC}"
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             status="${GREEN}running${NC}"
@@ -256,7 +270,7 @@ manage_menu() {
     fi
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service: " choice
+    read -r -p "  Select service: " choice
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#installed[@]}" ]; then
         service_action_menu "${installed[$((choice-1))]}"
@@ -272,8 +286,10 @@ service_action_menu() {
 
         local port_file="$INSTALLED_DIR/$svc/.port"
         if [ -f "$port_file" ]; then
-            local port=$(cat "$port_file")
-            local local_ip=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "unknown")
+            local port
+            port=$(cat "$port_file")
+            local local_ip
+            local_ip=$(hostname -I 2>/dev/null | awk '{print $1}' || echo "unknown")
             echo -e "  ${DIM}Local:   http://localhost:$port${NC}"
             echo -e "  ${DIM}Network: http://$local_ip:$port${NC}"
             echo ""
@@ -289,7 +305,7 @@ service_action_menu() {
         echo -e "  ${BOLD}[8]${NC}  Remove"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select action: " choice
+        read -r -p "  Select action: " choice
         case $choice in
             1) svc_start "$svc"; press_enter ;;
             2) svc_stop "$svc"; press_enter ;;
@@ -312,7 +328,8 @@ open_service_url() {
         echo -e "${RED}No port configured.${NC}"
         return
     fi
-    local port=$(cat "$port_file")
+    local port
+    port=$(cat "$port_file")
     local url="http://localhost:$port"
 
     echo -e "${GREEN}Opening $url...${NC}"
@@ -345,7 +362,7 @@ tools_menu() {
     echo -e "  ${BOLD}[4]${NC}  Cleanup & settings"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) show_usb_info ;;
         2) install_palladium_to_drive ;;
@@ -362,7 +379,8 @@ install_palladium_to_drive() {
 
     show_usb_info
 
-    local target=$(prompt_value "  Target path (e.g. /media/user/MYUSB)")
+    local target
+    target=$(prompt_value "  Target path (e.g. /media/user/MYUSB)")
     [ -z "$target" ] && return
 
     if [ ! -d "$target" ]; then
@@ -385,7 +403,7 @@ backup_menu() {
     echo -e "  ${BOLD}[3]${NC}  List backups"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) backup_all ;;
         2) restore_backup ;;
@@ -405,7 +423,7 @@ security_menu() {
     echo -e "  ${BOLD}[5]${NC}  Security scan (score /100)"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) secrets_menu ;;
         2) password_audit ;;
@@ -427,7 +445,7 @@ network_menu() {
     echo -e "  ${BOLD}[4]${NC}  Network info (IP, interfaces)"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) show_lan_access ;;
         2) reverse_proxy_menu ;;
@@ -448,7 +466,7 @@ monitor_menu() {
     echo -e "  ${BOLD}[4]${NC}  Set CPU/RAM limits for a service"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) resource_usage ;;
         2) service_uptime ;;
@@ -470,7 +488,7 @@ updates_menu() {
     echo -e "  ${BOLD}[5]${NC}  Version info"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) check_updates ;;
         2) update_palladium ;;
@@ -493,7 +511,7 @@ notify_menu() {
     echo -e "  ${BOLD}[5]${NC}  Test notifications"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) notify_setup_telegram ;;
         2) notify_setup_email ;;
@@ -516,7 +534,7 @@ profiles_menu() {
     echo -e "  ${BOLD}[5]${NC}  Manage SSH users"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) profile_switch ;;
         2) profile_create ;;
@@ -539,7 +557,7 @@ clone_menu() {
     echo -e "  ${BOLD}[5]${NC}  Compare two drives"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) clone_to_drive ;;
         2) clone_from_drive ;;
@@ -567,7 +585,7 @@ limits_menu() {
     if [ ${#installed[@]} -eq 0 ]; then echo -e "  ${DIM}No services installed.${NC}"; press_enter; return; fi
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service: " choice
+    read -r -p "  Select service: " choice
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#installed[@]}" ]; then
         set_service_limits "${installed[$((choice-1))]}"
@@ -589,7 +607,7 @@ logs_menu() {
     if [ ${#installed[@]} -eq 0 ]; then echo -e "  ${DIM}No services installed.${NC}"; press_enter; return; fi
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service: " choice
+    read -r -p "  Select service: " choice
     if [ "$choice" = "0" ] || [ -z "$choice" ]; then return; fi
     if [ "$choice" -ge 1 ] && [ "$choice" -le "${#installed[@]}" ]; then
         svc_logs "${installed[$((choice-1))]}"
@@ -608,7 +626,7 @@ settings_menu() {
     echo -e "  ${BOLD}[6]${NC}  Disk usage"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) install_docker; press_enter ;;
         2) sudo apt install -y qrencode 2>/dev/null && echo -e "${GREEN}qrencode installed.${NC}" || echo -e "${RED}Failed.${NC}"; press_enter ;;

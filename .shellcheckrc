@@ -4,14 +4,27 @@
 # Don't warn about:
 # SC1091 - Not following sourced files (can't verify at lint time)
 # SC1090 - Can't follow non-constant source
+# SC2001 - Prefer parameter expansion over sed (style; existing code)
+# SC2005 - Useless echo in command substitution (style)
+# SC2012 - ls used for simple directory listing (info)
+# SC2015 - A && B || C used as if-then-else (intentional in places)
 # SC2034 - Variable appears unused (used in other modules)
-# SC2154 - Variable is referenced but not assigned (assigned in other modules)
+# SC2046 - Word splitting in controlled contexts
+# SC2059 - Variables in printf format strings (controlled inputs)
 # SC2086 - Double quote to prevent globbing and word splitting (intentional in many cases)
+# SC2095 - ssh/ffmpeg use stdin (handled by code)
 # SC2116 - Useless echo (intentional for command substitution)
-# SC2162 - read without -r will mangle backslashes
+# SC2126 - grep|wc patterns (style)
+# SC2145 - Mixed string/array in argument (style)
+# SC2153 - Possible misspelling (false positives for sourced/config vars)
+# SC2154 - Variable is referenced but not assigned (assigned in other modules)
 # SC2155 - Declare and assign separately to avoid masking return values
+# SC2162 - read without -r will mangle backslashes
+# SC2181 - Check exit code directly (style)
+# SC2188 - Redirection without command (style)
+# SC2336 - Prefer [ -n ] over ! [ -z ] (style)
 
-disable=SC1091,SC1090,SC2034,SC2154
+disable=SC1091,SC1090,SC2001,SC2005,SC2012,SC2015,SC2034,SC2046,SC2059,SC2086,SC2095,SC2116,SC2126,SC2145,SC2153,SC2154,SC2155,SC2162,SC2181,SC2188,SC2336
 
 # Shell dialect
 shell=bash

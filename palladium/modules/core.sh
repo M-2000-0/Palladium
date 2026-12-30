@@ -79,10 +79,10 @@ prompt_value() {
     local default="${2:-}"
     local result
     if [ -n "$default" ]; then
-        read -p "$prompt [$default]: " result
+        read -r -p "$prompt [$default]: " result
         echo "${result:-$default}"
     else
-        read -p "$prompt: " result
+        read -r -p "$prompt: " result
         echo "$result"
     fi
 }
@@ -92,11 +92,11 @@ prompt_password() {
     local default="${2:-}"
     local result
     if [ -n "$default" ]; then
-        read -s -p "$prompt [$default]: " result
+        read -r -s -p "$prompt [$default]: " result
         echo
         echo "${result:-$default}"
     else
-        read -s -p "$prompt: " result
+        read -r -s -p "$prompt: " result
         echo
         echo "$result"
     fi
@@ -107,10 +107,10 @@ confirm() {
     local default="${2:-y}"
     local result
     if [ "$default" = "y" ]; then
-        read -p "$prompt [Y/n]: " result
+        read -r -p "$prompt [Y/n]: " result
         result="${result:-y}"
     else
-        read -p "$prompt [y/N]: " result
+        read -r -p "$prompt [y/N]: " result
         result="${result:-n}"
     fi
     [[ "$result" =~ ^[Yy] ]]
@@ -118,7 +118,7 @@ confirm() {
 
 press_enter() {
     echo ""
-    read -p "Press Enter to continue..."
+    read -r -p "Press Enter to continue..."
 }
 
 ensure_docker_in_path() {
@@ -202,7 +202,8 @@ load_plugins() {
     
     for plugin_dir in "$PLUGINS_DIR/enabled"/*/; do
         [ -d "$plugin_dir" ] || continue
-        local plugin_name=$(basename "$plugin_dir")
+        local plugin_name
+        plugin_name=$(basename "$plugin_dir")
         local plugin_main="$plugin_dir/$plugin_name.sh"
         
         if [ -f "$plugin_main" ]; then
@@ -225,7 +226,8 @@ plugin_install() {
     
     [ -z "$source" ] && { echo "Usage: plugin_install <git-repo|path> [name]"; return 1; }
     
-    local plugin_name="${name:-$(basename "$source" .git)}"
+    local plugin_name
+    plugin_name="${name:-$(basename "$source" .git)}"
     local target="$PLUGINS_DIR/available/$plugin_name"
     
     if [ -d "$target" ]; then
@@ -279,7 +281,8 @@ plugin_list() {
     echo -e "${SILVER}${BOLD}Available Plugins:${NC}"
     for dir in "$PLUGINS_DIR/available"/*/; do
         [ -d "$dir" ] || continue
-        local name=$(basename "$dir")
+        local name
+        name=$(basename "$dir")
         local status="${RED}disabled${NC}"
         [ -L "$PLUGINS_DIR/enabled/$name" ] && status="${GREEN}enabled${NC}"
         local desc=""

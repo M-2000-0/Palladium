@@ -123,7 +123,7 @@ autorun_setup() {
 
     echo ""
     local choice
-    read -n 1 -s -r -p "  Press any key to return..." choice
+    read -r -n 1 -s -r -p "  Press any key to return..." choice
     echo ""
 }
 

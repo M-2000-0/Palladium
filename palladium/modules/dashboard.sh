@@ -12,14 +12,15 @@ dashboard_launch() {
     # Check if already running
     if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^palladium-dashboard$"; then
         echo -e "  ${GREEN}Dashboard is already running.${NC}"
-        local port=$(cat "$INSTALLED_DIR/palladium-dashboard/.port" 2>/dev/null || echo "$DASHBOARD_PORT")
+        local port
+        port=$(cat "$INSTALLED_DIR/palladium-dashboard/.port" 2>/dev/null || echo "$DASHBOARD_PORT")
         echo -e "  ${GREEN}http://localhost:$port${NC}"
         echo ""
         echo -e "  ${BOLD}[1]${NC}  Open in browser"
         echo -e "  ${BOLD}[2]${NC}  Stop dashboard"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         case $choice in
             1) open_dashboard_url ;;
             2) dashboard_stop ;;
@@ -49,7 +50,8 @@ dashboard_launch() {
         local pg_running=false
         for svc_dir in "$INSTALLED_DIR"/*/; do
             [ -d "$svc_dir" ] || continue
-            local svc_name=$(basename "$svc_dir")
+            local svc_name
+            svc_name=$(basename "$svc_dir")
             if echo "$svc_name" | grep -qi "postgres"; then
                 if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "$svc_name"; then
                     pg_running=true
@@ -70,7 +72,8 @@ dashboard_launch() {
         echo ""
     fi
 
-    local port=$(prompt_value "  Dashboard port" "$DASHBOARD_PORT")
+    local port
+    port=$(prompt_value "  Dashboard port" "$DASHBOARD_PORT")
 
     echo ""
     confirm "  Start Data Dashboard?" || { press_enter; return; }
@@ -110,7 +113,7 @@ instance=palladium-dashboard
 port=$port
 EOF
 
-    cd "$target"
+    cd "$target" || return 1
 
     # Build a custom dashboard if Supabase is connected
     if [ "$db_type" = "supabase" ] && [ -f "$DATA_DIR/supabase.conf" ]; then
@@ -327,7 +330,7 @@ COMPOSE
 dashboard_stop() {
     local target="$INSTALLED_DIR/palladium-dashboard"
     if [ -d "$target" ]; then
-        cd "$target"
+        cd "$target" || return 1
         docker compose down 2>/dev/null || docker-compose down 2>/dev/null
         echo -e "${GREEN}Dashboard stopped.${NC}"
     fi
@@ -335,7 +338,8 @@ dashboard_stop() {
 }
 
 open_dashboard_url() {
-    local port=$(cat "$INSTALLED_DIR/palladium-dashboard/.port" 2>/dev/null || echo "$DASHBOARD_PORT")
+    local port
+    port=$(cat "$INSTALLED_DIR/palladium-dashboard/.port" 2>/dev/null || echo "$DASHBOARD_PORT")
     local url="http://localhost:$port"
     if command -v xdg-open &>/dev/null; then xdg-open "$url" 2>/dev/null &
     elif command -v chromium-browser &>/dev/null; then chromium-browser "$url" 2>/dev/null &

@@ -10,7 +10,8 @@ record_runtime_state() {
     > "$tmp" 2>/dev/null || return 0
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             echo "$name" >> "$tmp"
         fi
@@ -49,7 +50,8 @@ svc_list_installed() {
     local found=0
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         local status="${RED}stopped${NC}"
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             status="${GREEN}running${NC}"
@@ -113,9 +115,11 @@ show_launch_urls() {
     echo ""
     for d in "$INSTALLED_DIR"/*/; do
         [ -d "$d" ] || continue
-        local name=$(basename "$d")
+        local name
+        name=$(basename "$d")
         [ -f "$d/.port" ] || continue
-        local port=$(cat "$d/.port")
+        local port
+        port=$(cat "$d/.port")
         local state="${RED}stopped${NC}"
         docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$" && state="${GREEN}running${NC}"
         printf "  %-28s %s  http://%s:%s\n" "$name" "$state" "$base_host" "$port"
@@ -150,7 +154,7 @@ svc_remove() {
     cd "$INSTALLED_DIR/$svc" || { echo -e "${RED}Cannot access directory${NC}"; return 1; }
     echo -e "${YELLOW}Stopping $svc...${NC}"
     docker compose down -v 2>/dev/null || docker-compose down -v 2>/dev/null
-    rm -rf "$INSTALLED_DIR/$svc"
+    rm -rf "${INSTALLED_DIR:?}/${svc:?}"
     echo -e "${GREEN}$svc removed.${NC}"
 }
 
@@ -177,8 +181,10 @@ svc_install() {
         # Check marketplace
         local tool="$MARKETPLACE_DIR/$svc.tool"
         if [ -f "$tool" ]; then
-            local image=$(grep "^image:" "$tool" | head -1 | sed 's/^image: //')
-            local port=$(grep "^port:" "$tool" | head -1 | sed 's/^port: //')
+            local image
+            image=$(grep "^image:" "$tool" | head -1 | sed 's/^image: //')
+            local port
+            port=$(grep "^port:" "$tool" | head -1 | sed 's/^port: //')
             marketplace_install_tool "$svc" "$image" "$port"
         else
             echo -e "${RED}No template or marketplace entry for '$svc'.${NC}"

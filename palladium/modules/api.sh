@@ -27,7 +27,7 @@ api_menu() {
     echo -e "  ${BOLD}[6]${NC}  ${GREEN}Test Endpoint${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     
     case $choice in
         1) api_start ;;
@@ -233,7 +233,7 @@ if __name__ == '__main__':
 PYEOF
     
     # Start server in background
-    cd "$API_DIR"
+    cd "$API_DIR" || return 1
     API_KEY="$API_KEY" PALLADIUM_HOME="$PALLADIUM_HOME" DATA_DIR="$DATA_DIR" API_PORT="$API_PORT" \
         nohup python3 server.py > server.log 2>&1 &
     

@@ -13,7 +13,7 @@ network_menu() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}Network Info${NC}        IP, hostname, DNS"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) lan_access ;;
         2) reverse_proxy ;;
@@ -30,7 +30,8 @@ lan_access() {
     echo -e "  ${DIM}Make your services accessible from other devices.${NC}"
     echo ""
 
-    local local_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    local local_ip
+    local_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     echo -e "  ${GREEN}Your IP:${NC} $local_ip"
     echo ""
 
@@ -38,9 +39,11 @@ lan_access() {
     echo ""
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         [ -f "$svc_dir/.port" ] || continue
-        local port=$(cat "$svc_dir/.port")
+        local port
+        port=$(cat "$svc_dir/.port")
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             echo -e "  ${GREEN}$name${NC}"
             echo -e "    Local:   http://localhost:$port"
@@ -56,13 +59,14 @@ lan_access() {
     echo -e "  ${BOLD}[2]${NC}  Generate QR code for LAN URL"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1)
             for svc_dir in "$INSTALLED_DIR"/*/; do
                 [ -d "$svc_dir" ] || continue
                 [ -f "$svc_dir/.port" ] || continue
-                local port=$(cat "$svc_dir/.port")
+                local port
+                port=$(cat "$svc_dir/.port")
                 sudo ufw allow "$port" 2>/dev/null
             done
             echo -e "${GREEN}Ports opened.${NC}"
@@ -70,7 +74,8 @@ lan_access() {
             ;;
         2)
             if command -v qrencode &>/dev/null; then
-                local port=$(prompt_value "  Service port")
+                local port
+                port=$(prompt_value "  Service port")
                 qrencode -t ANSIUTF8 "http://$local_ip:$port" 2>/dev/null | sed 's/^/  /'
             else
                 echo -e "${RED}Install qrencode first.${NC}"
@@ -97,11 +102,13 @@ reverse_proxy() {
     local has_proxy=false
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         if echo "$name" | grep -qi "proxy\|nginx"; then
             if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "$name"; then
                 has_proxy=true
-                local port=$(cat "$svc_dir/.port" 2>/dev/null)
+                local port
+                port=$(cat "$svc_dir/.port" 2>/dev/null)
                 echo -e "  ${GREEN}Proxy Manager running:${NC} http://localhost:$port"
             fi
         fi
@@ -114,7 +121,7 @@ reverse_proxy() {
         echo -e "  ${BOLD}[2]${NC}  ${GREEN}Install Traefik${NC}"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         case $choice in
             1) marketplace_install_tool "nginx-proxy-manager" "jc21/nginx-proxy-manager:latest" "81" ;;
             2) marketplace_install_tool "traefik" "traefik:v3.0" "8080" ;;
@@ -128,13 +135,14 @@ reverse_proxy() {
     echo -e "  ${BOLD}[2]${NC}  Generate proxy config"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1)
             local port=""
             for svc_dir in "$INSTALLED_DIR"/*/; do
                 [ -d "$svc_dir" ] || continue
-                local name=$(basename "$svc_dir")
+                local name
+                name=$(basename "$svc_dir")
                 if echo "$name" | grep -qi "proxy\|nginx"; then
                     port=$(cat "$svc_dir/.port" 2>/dev/null)
                     break
@@ -153,9 +161,12 @@ reverse_proxy() {
 
 generate_proxy_config() {
     echo ""
-    local service=$(prompt_value "  Service to proxy (e.g. n8n)")
-    local domain=$(prompt_value "  Domain (e.g. n8n.local)")
-    local port=$(prompt_value "  Service port" "5678")
+    local service
+    service=$(prompt_value "  Service to proxy (e.g. n8n)")
+    local domain
+    domain=$(prompt_value "  Domain (e.g. n8n.local)")
+    local port
+    port=$(prompt_value "  Service port" "5678")
 
     local config_file="$DATA_WORKSPACE/exports/proxy-${service}.conf"
 
@@ -201,15 +212,18 @@ port_scanner() {
     echo -e "${SILVER}${BOLD}  ═══ Port Scanner ═══${NC}"
     echo ""
 
-    local local_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    local local_ip
+    local_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     echo -e "  ${SILVER}Scanning localhost...${NC}"
     echo ""
 
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         [ -f "$svc_dir/.port" ] || continue
-        local port=$(cat "$svc_dir/.port")
+        local port
+        port=$(cat "$svc_dir/.port")
         local status="${RED}closed${NC}"
 
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
@@ -272,7 +286,7 @@ reverse_proxy_menu() {
     echo -e "  ${BOLD}[3]${NC}  ${GREEN}Caddy${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) marketplace_custom_install ;;
         2) echo -e "${YELLOW}Traefik support coming soon.${NC}" ;;
@@ -287,7 +301,8 @@ show_lan_access() {
     echo -e "${SILVER}${BOLD}  ═══ LAN Access URLs ═══${NC}"
     echo ""
 
-    local lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    local lan_ip
+    lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     if [ -z "$lan_ip" ]; then
         lan_ip=$(ip addr show 2>/dev/null | grep -E "inet " | grep -v "127.0.0.1" | awk '{print $2}' | cut -d/ -f1 | head -1)
     fi
@@ -306,9 +321,11 @@ show_lan_access() {
     local found=false
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         [ -f "$svc_dir/.port" ] || continue
-        local port=$(cat "$svc_dir/.port")
+        local port
+        port=$(cat "$svc_dir/.port")
         if docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             found=true
             echo -e "  ${GREEN}$name${NC}"

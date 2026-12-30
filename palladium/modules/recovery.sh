@@ -21,7 +21,7 @@ recovery_ask() {
             echo -e "  ${BOLD}[2]${NC}  Show me how to install manually"
             echo -e "  ${BOLD}[3]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1) install_docker && echo -e "${GREEN}Docker installed! Try again.${NC}"; press_enter ;;
                 2) show_manual_docker_install; press_enter ;;
@@ -36,7 +36,7 @@ recovery_ask() {
             echo -e "  ${BOLD}[2]${NC}  Show me the command to run"
             echo -e "  ${BOLD}[3]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1)
                     sudo service docker start 2>/dev/null || sudo systemctl start docker 2>/dev/null
@@ -62,7 +62,7 @@ recovery_ask() {
             echo -e "  ${BOLD}[3]${NC}  Skip this service and continue"
             echo -e "  ${BOLD}[4]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1) check_internet; press_enter ;;
                 2) return 0 ;;  # Signal retry
@@ -79,7 +79,7 @@ recovery_ask() {
             echo -e "  ${BOLD}[3]${NC}  Stop the other program"
             echo -e "  ${BOLD}[4]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1) return 0 ;;  # Signal to ask for new port
                 2)
@@ -112,12 +112,12 @@ recovery_ask() {
             echo -e "  ${BOLD}[4]${NC}  Remove this service"
             echo -e "  ${BOLD}[5]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1)
                     echo ""
                     if [ -d "$INSTALLED_DIR/$service" ]; then
-                        cd "$INSTALLED_DIR/$service"
+                        cd "$INSTALLED_DIR/$service" || return 1
                         docker compose logs --tail=30 2>/dev/null || docker-compose logs --tail=30 2>/dev/null
                     fi
                     press_enter
@@ -125,7 +125,7 @@ recovery_ask() {
                 2) svc_start "$service"; press_enter ;;
                 3)
                     if [ -d "$INSTALLED_DIR/$service" ]; then
-                        cd "$INSTALLED_DIR/$service"
+                        cd "$INSTALLED_DIR/$service" || return 1
                         docker compose down 2>/dev/null || docker-compose down 2>/dev/null
                         docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null
                         echo -e "${GREEN}Restarted.${NC}"
@@ -149,7 +149,7 @@ recovery_ask() {
             echo -e "  ${BOLD}[3]${NC}  Remove a service to free space"
             echo -e "  ${BOLD}[4]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1) cleanup_all; press_enter ;;
                 2) df -h; press_enter ;;
@@ -173,7 +173,7 @@ recovery_ask() {
             echo -e "  ${BOLD}[3]${NC}  Recreate the compose file from template"
             echo -e "  ${BOLD}[4]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1)
                     echo ""
@@ -182,7 +182,7 @@ recovery_ask() {
                     ;;
                 2)
                     if [ -d "$INSTALLED_DIR/$service" ]; then
-                        cd "$INSTALLED_DIR/$service"
+                        cd "$INSTALLED_DIR/$service" || return 1
                         docker compose config 2>/dev/null || docker-compose config 2>/dev/null
                     fi
                     press_enter
@@ -192,7 +192,8 @@ recovery_ask() {
                     if confirm "  Continue?"; then
                         local meta="$INSTALLED_DIR/$service/.meta"
                         if [ -f "$meta" ]; then
-                            local svc_type=$(grep "^service=" "$meta" | cut -d= -f2)
+                            local svc_type
+                            svc_type=$(grep "^service=" "$meta" | cut -d= -f2)
                             if [ -f "$SERVICES_DIR/$svc_type.yml" ]; then
                                 cp "$SERVICES_DIR/$svc_type.yml" "$INSTALLED_DIR/$service/docker-compose.yml"
                                 echo -e "${GREEN}  Compose file reset. Try: palladium start $service${NC}"
@@ -213,7 +214,7 @@ recovery_ask() {
             echo -e "  ${BOLD}[3]${NC}  Report this issue"
             echo -e "  ${BOLD}[4]${NC}  Go back"
             echo ""
-            read -p "  What would you like to do? " choice
+            read -r -p "  What would you like to do? " choice
             case $choice in
                 1) echo -e "${DIM}$details${NC}"; press_enter ;;
                 2) return 0 ;;

@@ -28,7 +28,8 @@ save_api_keys() {
     chmod 600 "$API_KEYS_FILE" 2>/dev/null
     # Windows: restrict to current user
     if command -v icacls &>/dev/null; then
-        local win_user="${USERNAME:-$(whoami 2>/dev/null)}"
+        local win_user
+        win_user="${USERNAME:-$(whoami 2>/dev/null)}"
         [ -n "$win_user" ] && icacls "$API_KEYS_FILE" /inheritance:r /grant "${win_user}:F" >/dev/null 2>&1
     fi
 }
@@ -43,7 +44,8 @@ prompt_and_add_key() {
 
     local val
     if [ -n "$default" ]; then
-        local masked=$(echo "$default" | cut -c1-4)
+        local masked
+        masked=$(echo "$default" | cut -c1-4)
         masked="${masked}****"
         echo -e "  ${DIM}$display_name already saved ($masked). Keep it?${NC}"
         if confirm "  Use saved $display_name?" "y"; then
@@ -84,7 +86,8 @@ save_credentials() {
     done
     chmod 600 "$f" 2>/dev/null
     if command -v icacls &>/dev/null; then
-        local win_user="${USERNAME:-$(whoami 2>/dev/null)}"
+        local win_user
+        win_user="${USERNAME:-$(whoami 2>/dev/null)}"
         [ -n "$win_user" ] && icacls "$f" /inheritance:r /grant "${win_user}:F" >/dev/null 2>&1
     fi
 }
@@ -114,7 +117,8 @@ wizard_install() {
     clear 2>/dev/null || true
     echo -e "${SILVER}${BOLD}  ═══ Installing: $svc ═══${NC}"
     echo ""
-    local desc=$(grep "^# desc:" "$template" 2>/dev/null | head -1 | sed 's/^# desc: //')
+    local desc
+    desc=$(grep "^# desc:" "$template" 2>/dev/null | head -1 | sed 's/^# desc: //')
     [ -n "$desc" ] && echo -e "  ${DIM}$desc${NC}" && echo ""
 
     # Safety checks
@@ -142,9 +146,12 @@ wizard_install() {
             echo -e "  ${YELLOW}Note: n8n 1.0+ uses owner account setup in the browser.${NC}"
             echo -e "  ${DIM}      You'll create your admin account when you first open n8n.${NC}"
             echo ""
-            local tz=$(prompt_value "  Timezone" "UTC")
-            local pg=$(prompt_password "  DB password" "$(generate_password)")
-            local pt=$(prompt_port "  Port" "5678")
+            local tz
+            tz=$(prompt_value "  Timezone" "UTC")
+            local pg
+            pg=$(prompt_password "  DB password" "$(generate_password)")
+            local pt
+            pt=$(prompt_port "  Port" "5678")
 
             # Check port availability
             check_existing_service "$instance_name" "$pt"
@@ -187,7 +194,8 @@ wizard_install() {
             prompt_and_add_key "MISTRAL_API_KEY" "Mistral API key" "$SAVED_MISTRAL_API_KEY"
             ;;
         nginx)
-            local pt=$(prompt_port "  Port" "80")
+            local pt
+            pt=$(prompt_port "  Port" "80")
             check_existing_service "$instance_name" "$pt"
             local port_result=$?
             if [ $port_result -eq 2 ]; then
@@ -196,10 +204,14 @@ wizard_install() {
             port="$pt"; env_vars=("PORT=$pt")
             ;;
         postgres)
-            local u=$(prompt_value "  DB user" "admin")
-            local p=$(prompt_password "  DB password" "$(generate_password)")
-            local db=$(prompt_value "  DB name" "mydb")
-            local pt=$(prompt_port "  Port" "5432")
+            local u
+            u=$(prompt_value "  DB user" "admin")
+            local p
+            p=$(prompt_password "  DB password" "$(generate_password)")
+            local db
+            db=$(prompt_value "  DB name" "mydb")
+            local pt
+            pt=$(prompt_port "  Port" "5432")
             check_existing_service "$instance_name" "$pt"
             local port_result=$?
             if [ $port_result -eq 2 ]; then
@@ -210,7 +222,8 @@ wizard_install() {
             cred_lines=("User=$u" "Password=$p" "Database=$db" "URL=http://localhost:$pt")
             ;;
         *)
-            local pt=$(prompt_port "  Port" "8080")
+            local pt
+            pt=$(prompt_port "  Port" "8080")
             check_existing_service "$instance_name" "$pt"
             local port_result=$?
             if [ $port_result -eq 2 ]; then
@@ -266,7 +279,8 @@ EOF
     }
 
     # Pull image with fallback
-    local image=$(grep "image:" "$target/docker-compose.yml" | head -1 | awk '{print $2}' | sed 's/"//g')
+    local image
+    image=$(grep "image:" "$target/docker-compose.yml" | head -1 | awk '{print $2}' | sed 's/"//g')
     if [ -n "$image" ]; then
         pull_image_with_fallback "$image" "" "$target/docker-compose.yml" || {
             show_install_error "$instance_name" "Could not pull Docker image"
@@ -276,7 +290,7 @@ EOF
     fi
 
     echo -e "${YELLOW}Starting $instance_name...${NC}"
-    cd "$target"
+    cd "$target" || return 1
 
     if ! run_with_retry "docker compose up -d || docker-compose up -d" 3 5; then
         show_install_error "$instance_name" "Docker Compose failed to start"
@@ -324,14 +338,17 @@ wizard_custom() {
     check_docker_available || { press_enter; return; }
     check_storage "$PALLADIUM_HOME" || { press_enter; return; }
 
-    local name=$(prompt_instance_name "  Instance name")
+    local name
+    name=$(prompt_instance_name "  Instance name")
 
     check_existing_service "$name" ""
     local exist_result=$?
     [ $exist_result -eq 1 ] && { press_enter; return; }
 
-    local image=$(prompt_value "  Docker image (e.g. nginx:latest)")
-    local pt=$(prompt_port "  Port" "8080")
+    local image
+    image=$(prompt_value "  Docker image (e.g. nginx:latest)")
+    local pt
+    pt=$(prompt_port "  Port" "8080")
 
     check_existing_service "$name" "$pt"
     local port_result=$?
@@ -339,8 +356,10 @@ wizard_custom() {
         pt=$(prompt_port "  Choose a different port" "9090")
     fi
 
-    local container=$(prompt_value "  Container name" "$name")
-    local restart=$(prompt_value "  Restart policy" "unless-stopped")
+    local container
+    container=$(prompt_value "  Container name" "$name")
+    local restart
+    restart=$(prompt_value "  Restart policy" "unless-stopped")
 
     echo ""
     confirm "  Install $image as $name on port $pt?" || { echo -e "${YELLOW}Cancelled.${NC}"; press_enter; return; }
@@ -382,7 +401,7 @@ EOF
     }
 
     echo -e "${YELLOW}Starting $name...${NC}"
-    cd "$target"
+    cd "$target" || return 1
 
     if ! run_with_retry "docker compose up -d || docker-compose up -d" 3 5; then
         show_install_error "$name" "Docker Compose failed to start"

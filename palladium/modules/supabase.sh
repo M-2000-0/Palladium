@@ -9,8 +9,10 @@ supabase_menu() {
     echo ""
 
     if [ -f "$SUPABASE_CONFIG" ]; then
-        local url=$(grep "^SUPABASE_URL" "$SUPABASE_CONFIG" | cut -d'=' -f2)
-        local project=$(grep "^PROJECT_NAME" "$SUPABASE_CONFIG" | cut -d'=' -f2)
+        local url
+        url=$(grep "^SUPABASE_URL" "$SUPABASE_CONFIG" | cut -d'=' -f2)
+        local project
+        project=$(grep "^PROJECT_NAME" "$SUPABASE_CONFIG" | cut -d'=' -f2)
         echo -e "  ${GREEN}Connected${NC} to: ${BOLD}$project${NC}"
         echo -e "  ${DIM}URL: $url${NC}"
         echo ""
@@ -21,7 +23,7 @@ supabase_menu() {
         echo -e "  ${BOLD}[5]${NC}  Use in a service"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         case $choice in
             1) open_supabase_dashboard ;;
             2) supabase_show_details ;;
@@ -40,7 +42,7 @@ supabase_menu() {
         echo -e "  ${BOLD}[2]${NC}  What is Supabase?"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         case $choice in
             1) supabase_connect ;;
             2) supabase_what_is ;;
@@ -57,14 +59,20 @@ supabase_connect() {
     echo -e "  ${DIM}Find these at: https://supabase.com/dashboard → Project Settings → API${NC}"
     echo ""
 
-    local project_name=$(prompt_value "  Project name")
-    local supabase_url=$(prompt_value "  Supabase URL (https://xxx.supabase.co)")
-    local anon_key=$(prompt_password "  Anonymous/public key")
-    local service_key=$(prompt_password "  Service role key (optional, for admin)")
-    local db_password=$(prompt_password "  Database password")
+    local project_name
+    project_name=$(prompt_value "  Project name")
+    local supabase_url
+    supabase_url=$(prompt_value "  Supabase URL (https://xxx.supabase.co)")
+    local anon_key
+    anon_key=$(prompt_password "  Anonymous/public key")
+    local service_key
+    service_key=$(prompt_password "  Service role key (optional, for admin)")
+    local db_password
+    db_password=$(prompt_password "  Database password")
 
     # Build connection string
-    local db_host=$(echo "$supabase_url" | sed 's|https://||' | sed 's|\.supabase\.co||')
+    local db_host
+    db_host=$(echo "$supabase_url" | sed 's|https://||' | sed 's|\.supabase\.co||')
     local connection_string="postgresql://postgres.$db_host:5432/postgres?sslmode=require"
 
     echo ""
@@ -114,7 +122,8 @@ supabase_test_connection() {
     source "$SUPABASE_CONFIG"
 
     # Test with curl
-    local response=$(curl -s -o /dev/null -w "%{http_code}" \
+    local response
+    response=$(curl -s -o /dev/null -w "%{http_code}" \
         -H "apikey: $SUPABASE_ANON_KEY" \
         -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
         "$SUPABASE_URL/rest/v1/" 2>/dev/null)

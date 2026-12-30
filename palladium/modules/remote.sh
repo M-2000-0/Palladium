@@ -194,7 +194,7 @@ if __name__ == '__main__':
 PYEOF
         
         # Run in background
-        PALLADIUM_HOME="$PALLADIUM_HOME" DATA_DIR="$DATA_DIR" PALLADIUM_API_PORT="$API_PORT" PALLADIUM_VERSION="$PALLADIUM_VERSION" python3 "$DATA_DIR/api_server.py" > "$API_LOG_FILE" 2>&1 &
+        env PALLADIUM_HOME="$PALLADIUM_HOME" DATA_DIR="$DATA_DIR" PALLADIUM_API_PORT="$API_PORT" PALLADIUM_VERSION="$PALLADIUM_VERSION" python3 "$DATA_DIR/api_server.py" > "$API_LOG_FILE" 2>&1 &
         echo $! > "$API_PID_FILE"
         
         sleep 1
@@ -253,20 +253,25 @@ remote_nodes_menu() {
         echo -e "  ${BOLD}[s]${NC}  ${GREEN}Sync services${NC}"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         
         case $choice in
             a|A)
-                local name=$(prompt_value "  Node name")
-                local host=$(prompt_value "  Host/IP")
-                local port=$(prompt_value "  SSH port" "22")
-                local user=$(prompt_value "  SSH user" "root")
+                local name
+                name=$(prompt_value "  Node name")
+                local host
+                host=$(prompt_value "  Host/IP")
+                local port
+                port=$(prompt_value "  SSH port" "22")
+                local user
+                user=$(prompt_value "  SSH user" "root")
                 echo "$name|$host|$port|$user" >> "$NODES_FILE"
                 echo -e "${GREEN}Node added${NC}"
                 press_enter
                 ;;
             r|R)
-                local name=$(prompt_value "  Node name to remove")
+                local name
+                name=$(prompt_value "  Node name to remove")
                 sed -i "/^$name|/d" "$NODES_FILE"
                 echo -e "${GREEN}Node removed${NC}"
                 press_enter
@@ -324,9 +329,12 @@ remote_agent_install() {
     echo -e "${SILVER}${BOLD}  ═══ Install Agent on Remote Node ═══${NC}"
     echo ""
     
-    local host=$(prompt_value "  Target host/IP")
-    local port=$(prompt_value "  SSH port" "22")
-    local user=$(prompt_value "  SSH user" "root")
+    local host
+    host=$(prompt_value "  Target host/IP")
+    local port
+    port=$(prompt_value "  SSH port" "22")
+    local user
+    user=$(prompt_value "  SSH user" "root")
     
     echo -e "${YELLOW}Installing Palladium agent on $host...${NC}"
     
@@ -393,10 +401,14 @@ remote_tunnel() {
     echo -e "  ${DIM}Requires SSH access to a server (VPS) with GatewayPorts.${NC}"
     echo ""
 
-    local server=$(prompt_value "  Public server (user@host)")
-    local ssh_port=$(prompt_value "  SSH port" "22")
-    local local_port=$(prompt_value "  Local port to expose" "5678")
-    local remote_port=$(prompt_value "  Port on the server" "$local_port")
+    local server
+    server=$(prompt_value "  Public server (user@host)")
+    local ssh_port
+    ssh_port=$(prompt_value "  SSH port" "22")
+    local local_port
+    local_port=$(prompt_value "  Local port to expose" "5678")
+    local remote_port
+    remote_port=$(prompt_value "  Port on the server" "$local_port")
 
     echo ""
     echo -e "  ${SILVER}Command:${NC}"
@@ -427,7 +439,8 @@ remote_expose() {
     echo -e "  ${DIM}your Palladium services over an SSH tunnel.${NC}"
     echo ""
 
-    local domain=$(prompt_value "  Your domain (e.g. server.example.com)")
+    local domain
+    domain=$(prompt_value "  Your domain (e.g. server.example.com)")
     [ -z "$domain" ] && return
 
     local caddy_dir="$DATA_DIR/caddy"
@@ -443,8 +456,10 @@ remote_expose() {
         for d in "$INSTALLED_DIR"/*/; do
             [ -d "$d" ] || continue
             [ -f "$d/.port" ] || continue
-            local name=$(basename "$d")
-            local port=$(cat "$d/.port")
+            local name
+            name=$(basename "$d")
+            local port
+            port=$(cat "$d/.port")
             echo "$name.$domain {"
             echo "    reverse_proxy 127.0.0.1:$port"
             echo "}"
@@ -481,7 +496,7 @@ remote_menu() {
         echo -e "  ${BOLD}[7]${NC}  ${GREEN}Reverse Proxy${NC}         Generate a Caddy config"
         echo -e "  ${BOLD}[0]${NC}  Back"
         echo ""
-        read -p "  Select: " choice
+        read -r -p "  Select: " choice
         
         case $choice in
             1) remote_api_start ;;

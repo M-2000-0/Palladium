@@ -13,7 +13,7 @@ notify_menu() {
     echo -e "  ${BOLD}[4]${NC}  ${GREEN}View alerts${NC}          Recent notifications"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) setup_notifications ;;
         2) test_notification ;;
@@ -31,7 +31,7 @@ setup_notifications() {
     echo -e "  ${BOLD}[2]${NC}  ${GREEN}Email (SMTP)${NC}"
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select: " choice
+    read -r -p "  Select: " choice
     case $choice in
         1) setup_telegram ;;
         2) setup_email ;;
@@ -47,8 +47,10 @@ setup_telegram() {
     echo -e "${DIM}3. Copy the token${NC}"
     echo ""
 
-    local bot_token=$(prompt_password "  Bot token")
-    local chat_id=$(prompt_value "  Chat ID (message @userinfobot)")
+    local bot_token
+    bot_token=$(prompt_password "  Bot token")
+    local chat_id
+    chat_id=$(prompt_value "  Chat ID (message @userinfobot)")
     [ -z "$bot_token" ] || [ -z "$chat_id" ] && return
 
     cat > "$NOTIFY_CONFIG" << EOF
@@ -64,11 +66,16 @@ EOF
 
 setup_email() {
     echo ""
-    local smtp_host=$(prompt_value "  SMTP host (e.g. smtp.gmail.com)")
-    local smtp_port=$(prompt_value "  SMTP port" "587")
-    local smtp_user=$(prompt_value "  Email address")
-    local smtp_pass=$(prompt_password "  Email password/app password")
-    local to_email=$(prompt_value "  Send to (email address)")
+    local smtp_host
+    smtp_host=$(prompt_value "  SMTP host (e.g. smtp.gmail.com)")
+    local smtp_port
+    smtp_port=$(prompt_value "  SMTP port" "587")
+    local smtp_user
+    smtp_user=$(prompt_value "  Email address")
+    local smtp_pass
+    smtp_pass=$(prompt_password "  Email password/app password")
+    local to_email
+    to_email=$(prompt_value "  Send to (email address)")
 
     cat > "$NOTIFY_CONFIG" << EOF
 METHOD=email
@@ -129,7 +136,8 @@ service_watch() {
     local i=1
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         services+=("$name")
         local watching=""
         [ -f "$MONITOR_DIR/watch_$name" ] && watching=" ${GREEN}[watching]${NC}"
@@ -141,10 +149,11 @@ service_watch() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Toggle watch for service: " choice
+    read -r -p "  Toggle watch for service: " choice
     [ "$choice" = "0" ] && return
 
-    local selected="${services[$((choice-1))]}"
+    local selected
+    selected="${services[$((choice-1))]}"
     local watch_file="$MONITOR_DIR/watch_$selected"
 
     if [ -f "$watch_file" ]; then
@@ -164,7 +173,8 @@ check_service_health() {
 
     for watch_file in "$MONITOR_DIR"/watch_*; do
         [ -f "$watch_file" ] || continue
-        local name=$(basename "$watch_file" | sed 's/^watch_//')
+        local name
+        name=$(basename "$watch_file" | sed 's/^watch_//')
 
         if ! docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${name}$"; then
             send_notification "Service '$name' is DOWN!" "Service Alert"
@@ -198,8 +208,10 @@ notify_setup_telegram() {
     echo -e "  ${DIM}then enter the token and your chat ID.${NC}"
     echo ""
 
-    local bot_token=$(prompt_password "  Bot token")
-    local chat_id=$(prompt_value "  Chat ID")
+    local bot_token
+    bot_token=$(prompt_password "  Bot token")
+    local chat_id
+    chat_id=$(prompt_value "  Chat ID")
     [ -z "$bot_token" ] || [ -z "$chat_id" ] && return
 
     mkdir -p "$DATA_DIR/notify"
@@ -218,12 +230,18 @@ notify_setup_email() {
     echo -e "${SILVER}${BOLD}  ═══ Email Setup ═══${NC}"
     echo ""
 
-    local smtp_host=$(prompt_value "  SMTP server")
-    local smtp_port=$(prompt_value "  SMTP port" "587")
-    local smtp_user=$(prompt_value "  Username")
-    local smtp_pass=$(prompt_password "  Password")
-    local from_addr=$(prompt_value "  From address")
-    local to_addr=$(prompt_value "  To address")
+    local smtp_host
+    smtp_host=$(prompt_value "  SMTP server")
+    local smtp_port
+    smtp_port=$(prompt_value "  SMTP port" "587")
+    local smtp_user
+    smtp_user=$(prompt_value "  Username")
+    local smtp_pass
+    smtp_pass=$(prompt_password "  Password")
+    local from_addr
+    from_addr=$(prompt_value "  From address")
+    local to_addr
+    to_addr=$(prompt_value "  To address")
 
     mkdir -p "$DATA_DIR/notify"
     cat > "$DATA_DIR/notify/email.conf" << EOF
@@ -249,7 +267,8 @@ notify_setup_watch() {
     local i=1
     for svc_dir in "$INSTALLED_DIR"/*/; do
         [ -d "$svc_dir" ] || continue
-        local name=$(basename "$svc_dir")
+        local name
+        name=$(basename "$svc_dir")
         services+=("$name")
         echo -e "  ${BOLD}[$i]${NC}  ${GREEN}$name${NC}"
         ((i++))
@@ -259,10 +278,11 @@ notify_setup_watch() {
 
     echo -e "  ${BOLD}[0]${NC}  Back"
     echo ""
-    read -p "  Select service: " choice
+    read -r -p "  Select service: " choice
     [ "$choice" = "0" ] && return
 
-    local selected="${services[$((choice-1))]}"
+    local selected
+    selected="${services[$((choice-1))]}"
     mkdir -p "$DATA_DIR/notify/watches"
     cat > "$DATA_DIR/notify/watches/$selected.conf" << EOF
 service=$selected

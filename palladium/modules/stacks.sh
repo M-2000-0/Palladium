@@ -36,7 +36,7 @@ installed=$(date -Iseconds)
 EOF
 
     pull_image_with_fallback "$image" "" "$target/docker-compose.yml" || { echo -e "${RED}    Failed to pull $image${NC}"; return 1; }
-    cd "$target"
+    cd "$target" || return 1
     if ! run_with_retry "docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null" 2 3; then
         return 1
     fi
@@ -81,8 +81,10 @@ stack_install() {
     fi
 
     clear 2>/dev/null || true
-    local desc=$(grep "^# desc:" "$stack_file" | head -1 | sed 's/^# desc: //')
-    local services=$(grep "^# services:" "$stack_file" | head -1 | sed 's/^# services: //')
+    local desc
+    desc=$(grep "^# desc:" "$stack_file" | head -1 | sed 's/^# desc: //')
+    local services
+    services=$(grep "^# services:" "$stack_file" | head -1 | sed 's/^# services: //')
 
     echo -e "${SILVER}${BOLD}  ═══ Installing Stack: $stack ═══${NC}"
     echo ""
@@ -104,8 +106,10 @@ stack_install() {
     while IFS= read -r line; do
         [[ "$line" =~ ^# ]] && continue
         [[ -z "$line" ]] && continue
-        local svc_name=$(echo "$line" | cut -d'|' -f1)
-        local svc_port=$(echo "$line" | cut -d'|' -f2)
+        local svc_name
+        svc_name=$(echo "$line" | cut -d'|' -f1)
+        local svc_port
+        svc_port=$(echo "$line" | cut -d'|' -f2)
         svc_list+=("$line")
         echo -e "    ${GREEN}$svc_name${NC} on port $svc_port"
     done < <(grep -v "^#" "$stack_file" | grep -v "^$")
@@ -125,8 +129,10 @@ stack_install() {
     local failed=0
 
     for entry in "${svc_list[@]}"; do
-        local svc_name=$(echo "$entry" | cut -d'|' -f1)
-        local svc_port=$(echo "$entry" | cut -d'|' -f2)
+        local svc_name
+        svc_name=$(echo "$entry" | cut -d'|' -f1)
+        local svc_port
+        svc_port=$(echo "$entry" | cut -d'|' -f2)
         local instance="${stack_name}-${svc_name}"
 
         ((installed_count++))
@@ -166,14 +172,16 @@ stack_install() {
 
         case "$svc_name" in
             n8n)
-                local n8n_pg_pass=$(generate_password)
+                local n8n_pg_pass
+                n8n_pg_pass=$(generate_password)
                 sed_inplace "s/\${N8N_USER:-admin}/admin/g" "$target/docker-compose.yml"
                 sed_inplace "s/\${N8N_PASSWORD:-changeme}/admin/g" "$target/docker-compose.yml"
                 sed_inplace "s/\${TZ:-UTC}/UTC/g" "$target/docker-compose.yml"
                 sed_inplace "s/\${POSTGRES_PASSWORD:-changeme}/$n8n_pg_pass/g" "$target/docker-compose.yml"
                 ;;
             postgres)
-                local pg_pass=$(generate_password)
+                local pg_pass
+                pg_pass=$(generate_password)
                 sed_inplace "s/\${POSTGRES_USER:-admin}/admin/g" "$target/docker-compose.yml"
                 sed_inplace "s/\${POSTGRES_PASSWORD:-changeme}/$pg_pass/g" "$target/docker-compose.yml"
                 sed_inplace "s/\${POSTGRES_DB:-mydb}/$stack_name/g" "$target/docker-compose.yml"
@@ -189,7 +197,8 @@ port=$svc_port
 EOF
 
         # Pull with fallback
-        local image=$(grep "image:" "$target/docker-compose.yml" | head -1 | awk '{print $2}' | sed 's/"//g')
+        local image
+        image=$(grep "image:" "$target/docker-compose.yml" | head -1 | awk '{print $2}' | sed 's/"//g')
         if [ -n "$image" ]; then
             pull_image_with_fallback "$image" "" "$target/docker-compose.yml" || {
                 echo -e "${RED}    Failed to pull $image. Skipping.${NC}"
@@ -198,7 +207,7 @@ EOF
             }
         fi
 
-        cd "$target"
+        cd "$target" || return 1
         if run_with_retry "docker compose up -d 2>/dev/null || docker-compose up -d 2>/dev/null" 2 3; then
             echo -e "${GREEN}    $svc_name running on port $svc_port${NC}"
             health_check "$instance" "http://localhost:$svc_port" 10 || \
@@ -221,8 +230,10 @@ EOF
 
     echo -e "${SILVER}  Your services:${NC}"
     for entry in "${svc_list[@]}"; do
-        local svc_name=$(echo "$entry" | cut -d'|' -f1)
-        local svc_port=$(echo "$entry" | cut -d'|' -f2)
+        local svc_name
+        svc_name=$(echo "$entry" | cut -d'|' -f1)
+        local svc_port
+        svc_port=$(echo "$entry" | cut -d'|' -f2)
         local instance="${stack_name}-${svc_name}"
         if [ -d "$INSTALLED_DIR/$instance" ]; then
             echo -e "    ${GREEN}$svc_name${NC}  →  http://localhost:$svc_port"
@@ -235,7 +246,8 @@ EOF
 
     # Auto-open first service
     if [ ${#svc_list[@]} -gt 0 ]; then
-        local first_port=$(echo "${svc_list[0]}" | cut -d'|' -f2)
+        local first_port
+        first_port=$(echo "${svc_list[0]}" | cut -d'|' -f2)
         local url="http://localhost:$first_port"
         echo -e "${DIM}  Opening $url...${NC}"
         if command -v xdg-open &>/dev/null; then
